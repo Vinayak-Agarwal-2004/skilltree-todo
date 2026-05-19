@@ -12,7 +12,8 @@ function createApp(db) {
     res.sendFile(path.join(__dirname, 'public', 'tree.html'));
   });
 
-  // Routes mounted in later tasks.
+  const treesRouter = require('./routes/trees').makeRouter(db);
+  app.use('/api/trees', treesRouter);
 
   app.use((err, req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });
