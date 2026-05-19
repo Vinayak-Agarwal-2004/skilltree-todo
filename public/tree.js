@@ -111,10 +111,103 @@ function render() {
 }
 
 function renderPanel() {
-  // Filled in Task 9.
-  panel.classList.remove('pick-mode');
-  panel.classList.add('empty');
-  panel.textContent = 'Select a node to edit it.';
+  panel.classList.toggle('pick-mode', state.pickMode);
+  panel.replaceChildren();
+
+  if (state.selectedId == null) {
+    panel.classList.add('empty');
+    panel.textContent = state.pickMode
+      ? 'Pick mode: click a node to set it as a prerequisite.'
+      : 'Select a node to edit it.';
+    return;
+  }
+  panel.classList.remove('empty');
+  const task = state.tasks.find(t => t.id === state.selectedId);
+  if (!task) {
+    state.selectedId = null;
+    renderPanel();
+    return;
+  }
+  const locked = stateOf(task) === 'locked';
+
+  const titleLabel = document.createElement('label');
+  titleLabel.textContent = 'Title';
+  const titleInput = document.createElement('input');
+  titleInput.type = 'text';
+  titleInput.value = task.title;
+  titleInput.addEventListener('blur', e => patchTask(task.id, { title: e.target.value }));
+
+  const descLabel = document.createElement('label');
+  descLabel.textContent = 'Description';
+  const descInput = document.createElement('textarea');
+  descInput.value = task.description;
+  descInput.addEventListener('blur', e => patchTask(task.id, { description: e.target.value }));
+
+  const doneLabel = document.createElement('label');
+  doneLabel.style.marginTop = '14px';
+  const doneCheck = document.createElement('input');
+  doneCheck.type = 'checkbox';
+  doneCheck.checked = !!task.completed;
+  doneCheck.disabled = locked;
+  doneCheck.addEventListener('change', e => patchTask(task.id, { completed: e.target.checked }));
+  doneLabel.append(doneCheck, document.createTextNode(' Completed'));
+  if (locked) {
+    const hint = document.createElement('span');
+    hint.className = 'muted';
+    hint.textContent = ' (prereqs not done)';
+    doneLabel.appendChild(hint);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const addBtn = document.createElement('button');
+  addBtn.textContent = 'Add child';
+  addBtn.addEventListener('click', () => addChild(task.id));
+  const linkBtn = document.createElement('button');
+  linkBtn.textContent = 'Link prerequisite';
+  linkBtn.addEventListener('click', () => { state.pickMode = true; renderPanel(); });
+  const delBtn = document.createElement('button');
+  delBtn.className = 'danger';
+  delBtn.textContent = 'Delete';
+  delBtn.addEventListener('click', () => deleteTask(task.id));
+  actions.append(addBtn, linkBtn, delBtn);
+
+  panel.append(titleLabel, titleInput, descLabel, descInput, doneLabel, actions);
+}
+
+async function patchTask(id, body) {
+  const res = await fetch(`/api/tasks/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    toast(err.error === 'prereq_incomplete' ? 'Finish prerequisites first.' : 'Update failed.');
+  }
+  await load();
+}
+
+async function addChild(parentId) {
+  const title = prompt('Child task title?');
+  if (!title) return;
+  const res = await fetch(`/api/trees/${TREE_ID}/tasks`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title, prereq_ids: [parentId] }),
+  });
+  if (!res.ok) return toast('Failed to create');
+  const created = await res.json();
+  state.selectedId = created.id;
+  await load();
+}
+
+async function deleteTask(id) {
+  if (!confirm('Delete this task?')) return;
+  const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+  if (!res.ok) return toast('Delete failed');
+  state.selectedId = null;
+  await load();
 }
 
 svg.addEventListener('click', e => {
@@ -150,7 +243,18 @@ addRootBtn.addEventListener('click', async () => {
 
 window.addEventListener('resize', render);
 
-// Replaced by full implementation in Task 9.
-async function linkPrereq() {}
+async function linkPrereq(taskId, prereqId) {
+  state.pickMode = false;
+  const res = await fetch(`/api/tasks/${taskId}/prereqs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prereq_id: prereqId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    toast(err.error === 'cycle' ? 'That would create a cycle.' : 'Link failed.');
+  }
+  await load();
+}
 
 load();
