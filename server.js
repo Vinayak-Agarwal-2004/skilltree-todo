@@ -15,6 +15,9 @@ function createApp(db) {
   const treesRouter = require('./routes/trees').makeRouter(db);
   app.use('/api/trees', treesRouter);
 
+  const tasksRouter = require('./routes/tasks').makeRouter(db);
+  app.use('/api', tasksRouter);
+
   app.use((err, req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error(err);
