@@ -41,3 +41,38 @@ h1 { font-weight: 500; }
 .new-tree { display: flex; gap: 8px; margin-bottom: 24px; }
 .new-tree input { flex: 1; }
 .muted { color: var(--muted); }
+.tree-page { display: grid; grid-template-columns: 1fr 320px; height: 100vh; }
+.tree-page header {
+  grid-column: 1 / -1;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px;
+}
+.tree-page header a { color: var(--muted); text-decoration: none; }
+.canvas-wrap { position: relative; overflow: hidden; }
+#canvas { display: block; width: 100%; height: 100%; background: var(--bg); }
+.add-root { position: absolute; top: 12px; left: 12px; }
+.node circle { stroke-width: 2; cursor: pointer; }
+.node.locked circle { stroke: var(--muted); fill: transparent; opacity: 0.5; }
+.node.available circle { stroke: var(--accent); fill: transparent; }
+.node.completed circle { stroke: var(--accent); fill: var(--accent); }
+.node text { fill: var(--text); text-anchor: middle; pointer-events: none; user-select: none; }
+.edge { fill: none; stroke: var(--border); stroke-width: 2; }
+.edge.active { stroke: var(--accent); }
+.panel {
+  border-left: 1px solid var(--border);
+  padding: 16px;
+  overflow-y: auto;
+  background: var(--panel);
+}
+.panel.empty { color: var(--muted); }
+.panel label { display: block; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.panel input[type=text], .panel textarea { width: 100%; }
+.panel textarea { min-height: 80px; resize: vertical; }
+.panel .actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.panel.pick-mode { outline: 2px dashed var(--accent); }
+.toast {
+  position: fixed; right: 16px; bottom: 16px;
+  background: var(--panel); border: 1px solid var(--danger); color: var(--danger);
+  padding: 10px 14px; border-radius: 4px;
+}
