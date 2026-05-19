@@ -1,0 +1,33 @@
+const express = require('express');
+const path = require('path');
+const { open } = require('./db');
+
+function createApp(db) {
+  const app = express();
+  app.use(express.json());
+  app.use(express.static(path.join(__dirname, 'public')));
+  app.locals.db = db;
+
+  app.get('/tree/:id', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'tree.html'));
+  });
+
+  // Routes mounted in later tasks.
+
+  app.use((err, req, res, _next) => {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: 'internal_error' });
+  });
+
+  return app;
+}
+
+if (require.main === module) {
+  const db = open();
+  const app = createApp(db);
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => console.log(`skilltree-todo listening on :${port}`));
+}
+
+module.exports = { createApp };
