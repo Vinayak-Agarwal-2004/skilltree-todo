@@ -1,0 +1,43 @@
+:root {
+  --bg: #0e1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #4f9eff;
+  --danger: #f85149;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.5 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+button, input, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.danger { color: var(--danger); border-color: transparent; background: transparent; }
+.container { max-width: 720px; margin: 40px auto; padding: 0 20px; }
+h1 { font-weight: 500; }
+.tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.tree-row a { color: var(--text); text-decoration: none; font-weight: 500; }
+.tree-row a:hover { color: var(--accent); }
+.new-tree { display: flex; gap: 8px; margin-bottom: 24px; }
+.new-tree input { flex: 1; }
+.muted { color: var(--muted); }
