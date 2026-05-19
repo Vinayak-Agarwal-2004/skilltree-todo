@@ -18,6 +18,9 @@ function createApp(db) {
   const tasksRouter = require('./routes/tasks').makeRouter(db);
   app.use('/api', tasksRouter);
 
+  const prereqsRouter = require('./routes/prereqs').makeRouter(db);
+  app.use('/api/tasks', prereqsRouter);
+
   app.use((err, req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error(err);
