@@ -1,4 +1,5 @@
 const express = require('express');
+const { setCompleted } = require('../lib/completion');
 
 function makeRouter(db) {
   const router = express.Router();
@@ -24,6 +25,9 @@ function makeRouter(db) {
   const getTask = db.prepare(
     'SELECT id, tree_id, title, description, completed, created_at FROM tasks WHERE id = ?'
   );
+  const updateTitle = db.prepare('UPDATE tasks SET title = ? WHERE id = ?');
+  const updateDesc = db.prepare('UPDATE tasks SET description = ? WHERE id = ?');
+  const deleteTask = db.prepare('DELETE FROM tasks WHERE id = ?');
 
   router.get('/trees/:id/tasks', (req, res) => {
     const treeId = Number(req.params.id);
@@ -53,6 +57,34 @@ function makeRouter(db) {
       return getTask.get(info.lastInsertRowid);
     });
     res.status(201).json(create());
+  });
+
+  router.patch('/tasks/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const existing = getTask.get(id);
+    if (!existing) return res.status(404).json({ error: 'not_found' });
+    const { title, description, completed } = req.body || {};
+    const tx = db.transaction(() => {
+      if (typeof title === 'string' && title.trim()) updateTitle.run(title.trim(), id);
+      if (typeof description === 'string') updateDesc.run(description, id);
+      if (typeof completed === 'boolean') {
+        const r = setCompleted(db, id, completed);
+        if (!r.ok) throw Object.assign(new Error(r.reason), { status: 409 });
+      }
+    });
+    try {
+      tx();
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+    res.json(getTask.get(id));
+  });
+
+  router.delete('/tasks/:id', (req, res) => {
+    const info = deleteTask.run(Number(req.params.id));
+    if (info.changes === 0) return res.status(404).json({ error: 'not_found' });
+    res.status(204).end();
   });
 
   return router;
