@@ -1,22 +1,42 @@
 const listEl = document.getElementById('list');
 const form = document.getElementById('new-tree');
 const input = document.getElementById('new-tree-name');
+const quoteEl = document.getElementById('quote');
+
+function typeQuote(text) {
+  if (!quoteEl) return;
+  quoteEl.textContent = '';
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  cursor.textContent = '_';
+  quoteEl.appendChild(cursor);
+  let i = 0;
+  const tick = () => {
+    if (i >= text.length) return;
+    cursor.before(text[i++]);
+    setTimeout(tick, 18 + Math.random() * 24);
+  };
+  tick();
+}
 
 async function load() {
   const res = await fetch('/api/trees');
   const trees = await res.json();
   if (trees.length === 0) {
-    listEl.replaceChildren(makeMutedP('No trees yet. Create one above.'));
+    listEl.replaceChildren(makeEmpty());
     return;
   }
   listEl.replaceChildren(...trees.map(renderRow));
 }
 
-function makeMutedP(text) {
-  const p = document.createElement('p');
-  p.className = 'muted';
-  p.textContent = text;
-  return p;
+function makeEmpty() {
+  const div = document.createElement('div');
+  div.className = 'empty-state';
+  div.append('NO TREES — INSERT COIN');
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  div.appendChild(cursor);
+  return div;
 }
 
 function renderRow(t) {
@@ -54,4 +74,5 @@ listEl.addEventListener('click', async e => {
   load();
 });
 
+typeQuote(window.Quotes ? window.Quotes.random() : '');
 load();

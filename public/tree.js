@@ -1,15 +1,25 @@
 const TREE_ID = Number(location.pathname.split('/').pop());
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('canvas');
+const scrollEl = document.querySelector('.canvas-scroll');
 const panel = document.getElementById('panel');
 const addRootBtn = document.getElementById('add-root');
 const treeNameEl = document.getElementById('tree-name');
+const levelBadgeEl = document.getElementById('level-badge');
+const headerQuoteEl = document.getElementById('header-quote');
+
+const ROW_H = 110;
+const COL_W = 150;
+const PAD = 60;
 
 const state = {
   tasks: [],
   edges: [],
   selectedId: null,
   pickMode: false,
+  completedIds: new Set(),
+  burstQueue: [],
+  wasFullyCleared: false,
 };
 
 function toast(msg) {
@@ -20,6 +30,12 @@ function toast(msg) {
   setTimeout(() => el.remove(), 4000);
 }
 
+function setHeaderQuote() {
+  if (headerQuoteEl && window.Quotes) {
+    headerQuoteEl.textContent = `"${window.Quotes.random()}"`;
+  }
+}
+
 async function load() {
   const [treeList, data] = await Promise.all([
     fetch('/api/trees').then(r => r.json()),
@@ -27,9 +43,46 @@ async function load() {
   ]);
   const tree = treeList.find(t => t.id === TREE_ID);
   treeNameEl.textContent = tree ? tree.name : '(unknown tree)';
+  const prevCompleted = state.completedIds;
+  const prevFullyCleared = state.wasFullyCleared;
+
   state.tasks = data.tasks;
   state.edges = data.edges;
+
+  const nowCompleted = new Set(state.tasks.filter(t => t.completed).map(t => t.id));
+  state.burstQueue = [...nowCompleted].filter(id => !prevCompleted.has(id));
+  state.completedIds = nowCompleted;
+
+  const total = state.tasks.length;
+  const done = nowCompleted.size;
+  const nowFullyCleared = total > 0 && done === total;
+  state.wasFullyCleared = nowFullyCleared;
+
+  updateLevelBadge(done, total);
   render();
+
+  if (nowFullyCleared && !prevFullyCleared && total > 0) {
+    showClearedBanner();
+  }
+}
+
+function updateLevelBadge(done, total) {
+  if (!levelBadgeEl) return;
+  levelBadgeEl.textContent = `LVL ${done} / ${total}`;
+}
+
+function showClearedBanner() {
+  const banner = document.createElement('div');
+  banner.className = 'cleared-banner';
+  const headline = document.createElement('div');
+  headline.className = 'headline';
+  headline.textContent = '★ TREE CLEARED ★';
+  const sub = document.createElement('div');
+  sub.className = 'sub';
+  sub.textContent = window.Quotes ? window.Quotes.cleared() : '';
+  banner.append(headline, sub);
+  document.body.appendChild(banner);
+  setTimeout(() => banner.remove(), 4400);
 }
 
 function computeLayout() {
@@ -54,16 +107,34 @@ function computeLayout() {
     rows.get(d).push(t);
   }
   const maxDepth = rows.size === 0 ? 0 : Math.max(...rows.keys());
+  const widestRow = rows.size === 0 ? 0 : Math.max(...[...rows.values()].map(r => r.length));
+  const viewW = scrollEl.clientWidth;
+  const viewH = scrollEl.clientHeight;
+  const W = Math.max(viewW, widestRow * COL_W + 2 * PAD);
+  const H = Math.max(viewH, (maxDepth + 1) * ROW_H + 2 * PAD);
   const positions = new Map();
-  const { clientWidth: W, clientHeight: H } = svg.parentElement;
-  const rowH = Math.max(80, H / (maxDepth + 2));
-  for (const [d, tasks] of rows.entries()) {
-    tasks.sort((a, b) => a.id - b.id);
-    const y = H - (d + 1) * rowH;
+  const sortedDepths = [...rows.keys()].sort((a, b) => a - b);
+  for (const d of sortedDepths) {
+    const tasks = rows.get(d);
+    const y = H - PAD - d * ROW_H;
+    if (d === 0) {
+      tasks.sort((a, b) => a.id - b.id);
+    } else {
+      const target = new Map();
+      for (const t of tasks) {
+        const ps = prereqsOf.get(t.id) || [];
+        const xs = ps.map(p => positions.get(p)?.x).filter(x => x != null);
+        target.set(t.id, xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : W / 2);
+      }
+      tasks.sort((a, b) => {
+        const ax = target.get(a.id), bx = target.get(b.id);
+        return ax !== bx ? ax - bx : a.id - b.id;
+      });
+    }
     const step = W / (tasks.length + 1);
     tasks.forEach((t, i) => positions.set(t.id, { x: (i + 1) * step, y }));
   }
-  return positions;
+  return { positions, W, H };
 }
 
 function stateOf(task) {
@@ -73,13 +144,39 @@ function stateOf(task) {
   return allDone ? 'available' : 'locked';
 }
 
+function spawnBurst(group) {
+  const ring = document.createElementNS(SVG_NS, 'circle');
+  ring.setAttribute('class', 'burst-ring');
+  ring.setAttribute('cx', '0');
+  ring.setAttribute('cy', '0');
+  ring.setAttribute('r', '22');
+  group.appendChild(ring);
+  setTimeout(() => ring.remove(), 650);
+
+  const N = 8;
+  for (let i = 0; i < N; i++) {
+    const angle = (i / N) * Math.PI * 2;
+    const dist = 36 + Math.random() * 12;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const spark = document.createElementNS(SVG_NS, 'circle');
+    spark.setAttribute('class', 'spark');
+    spark.setAttribute('cx', '0');
+    spark.setAttribute('cy', '0');
+    spark.setAttribute('r', '2.5');
+    spark.style.setProperty('--dx', `${dx}px`);
+    spark.style.setProperty('--dy', `${dy}px`);
+    group.appendChild(spark);
+    setTimeout(() => spark.remove(), 750);
+  }
+}
+
 function render() {
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  const { clientWidth: W, clientHeight: H } = svg.parentElement;
+  const { positions: pos, W, H } = computeLayout();
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('width', W);
   svg.setAttribute('height', H);
-  const pos = computeLayout();
 
   for (const e of state.edges) {
     const a = pos.get(e.from), b = pos.get(e.to);
@@ -92,6 +189,8 @@ function render() {
     svg.appendChild(path);
   }
 
+  const burstTargets = [];
+
   for (const t of state.tasks) {
     const p = pos.get(t.id);
     if (!p) continue;
@@ -101,12 +200,26 @@ function render() {
     g.dataset.id = t.id;
     const circle = document.createElementNS(SVG_NS, 'circle');
     circle.setAttribute('r', '22');
+    g.appendChild(circle);
+    if (t.completed) {
+      const check = document.createElementNS(SVG_NS, 'text');
+      check.setAttribute('class', 'check');
+      check.setAttribute('y', '2');
+      check.textContent = '✓';
+      g.appendChild(check);
+    }
     const text = document.createElementNS(SVG_NS, 'text');
-    text.setAttribute('y', '42');
+    text.setAttribute('y', '46');
     text.textContent = t.title;
-    g.append(circle, text);
+    g.appendChild(text);
     svg.appendChild(g);
+
+    if (state.burstQueue.includes(t.id)) burstTargets.push(g);
   }
+
+  for (const g of burstTargets) spawnBurst(g);
+  state.burstQueue = [];
+
   renderPanel();
 }
 
@@ -131,40 +244,45 @@ function renderPanel() {
   const locked = stateOf(task) === 'locked';
 
   const titleLabel = document.createElement('label');
-  titleLabel.textContent = 'Title';
+  titleLabel.textContent = 'TITLE';
   const titleInput = document.createElement('input');
   titleInput.type = 'text';
   titleInput.value = task.title;
   titleInput.addEventListener('blur', e => patchTask(task.id, { title: e.target.value }));
 
   const descLabel = document.createElement('label');
-  descLabel.textContent = 'Description';
+  descLabel.textContent = 'DESCRIPTION';
   const descInput = document.createElement('textarea');
   descInput.value = task.description;
   descInput.addEventListener('blur', e => patchTask(task.id, { description: e.target.value }));
 
+  const divider = document.createElement('hr');
+  divider.className = 'divider';
+
   const doneLabel = document.createElement('label');
-  doneLabel.style.marginTop = '14px';
+  doneLabel.className = 'completed-check';
   const doneCheck = document.createElement('input');
   doneCheck.type = 'checkbox';
   doneCheck.checked = !!task.completed;
   doneCheck.disabled = locked;
   doneCheck.addEventListener('change', e => patchTask(task.id, { completed: e.target.checked }));
-  doneLabel.append(doneCheck, document.createTextNode(' Completed'));
+  doneLabel.append(doneCheck, document.createTextNode('COMPLETED'));
   if (locked) {
     const hint = document.createElement('span');
     hint.className = 'muted';
-    hint.textContent = ' (prereqs not done)';
+    hint.style.textTransform = 'none';
+    hint.style.fontStyle = 'italic';
+    hint.textContent = ' (locked — finish prereqs)';
     doneLabel.appendChild(hint);
   }
 
   const actions = document.createElement('div');
   actions.className = 'actions';
   const addBtn = document.createElement('button');
-  addBtn.textContent = 'Add child';
+  addBtn.textContent = '+ Child';
   addBtn.addEventListener('click', () => addChild(task.id));
   const linkBtn = document.createElement('button');
-  linkBtn.textContent = 'Link prerequisite';
+  linkBtn.textContent = 'Link prereq';
   linkBtn.addEventListener('click', () => { state.pickMode = true; renderPanel(); });
   const delBtn = document.createElement('button');
   delBtn.className = 'danger';
@@ -172,7 +290,7 @@ function renderPanel() {
   delBtn.addEventListener('click', () => deleteTask(task.id));
   actions.append(addBtn, linkBtn, delBtn);
 
-  panel.append(titleLabel, titleInput, descLabel, descInput, doneLabel, actions);
+  panel.append(titleLabel, titleInput, descLabel, descInput, divider, doneLabel, actions);
 }
 
 async function patchTask(id, body) {
@@ -183,7 +301,7 @@ async function patchTask(id, body) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    toast(err.error === 'prereq_incomplete' ? 'Finish prerequisites first.' : 'Update failed.');
+    toast(err.error === 'prereq_incomplete' ? 'FINISH PREREQS FIRST' : 'UPDATE FAILED');
   }
   await load();
 }
@@ -196,7 +314,7 @@ async function addChild(parentId) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ title, prereq_ids: [parentId] }),
   });
-  if (!res.ok) return toast('Failed to create');
+  if (!res.ok) return toast('CREATE FAILED');
   const created = await res.json();
   state.selectedId = created.id;
   await load();
@@ -205,7 +323,7 @@ async function addChild(parentId) {
 async function deleteTask(id) {
   if (!confirm('Delete this task?')) return;
   const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
-  if (!res.ok) return toast('Delete failed');
+  if (!res.ok) return toast('DELETE FAILED');
   state.selectedId = null;
   await load();
 }
@@ -237,7 +355,7 @@ addRootBtn.addEventListener('click', async () => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ title }),
   });
-  if (!res.ok) return toast('Failed to create');
+  if (!res.ok) return toast('CREATE FAILED');
   await load();
 });
 
@@ -252,9 +370,10 @@ async function linkPrereq(taskId, prereqId) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    toast(err.error === 'cycle' ? 'That would create a cycle.' : 'Link failed.');
+    toast(err.error === 'cycle' ? 'CYCLE DETECTED' : 'LINK FAILED');
   }
   await load();
 }
 
+setHeaderQuote();
 load();

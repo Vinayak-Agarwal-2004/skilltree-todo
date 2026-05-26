@@ -12,6 +12,10 @@ function createApp(db) {
     res.sendFile(path.join(__dirname, 'public', 'tree.html'));
   });
 
+  app.get('/all', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'all.html'));
+  });
+
   const treesRouter = require('./routes/trees').makeRouter(db);
   app.use('/api/trees', treesRouter);
 

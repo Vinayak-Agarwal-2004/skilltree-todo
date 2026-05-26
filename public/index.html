@@ -3,17 +3,24 @@
 <head>
   <meta charset="utf-8">
   <title>Skill Tree Todo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <div class="container">
-    <h1>Trees</h1>
+    <h1 class="title">◆ SKILL TREES ◆</h1>
+    <div class="subtitle">choose your adventure</div>
+    <div class="quote-strip" id="quote"></div>
+    <a class="all-trees-link" href="/all">VIEW ALL ON ONE CANVAS →</a>
     <form class="new-tree" id="new-tree">
       <input id="new-tree-name" placeholder="New tree name" required>
       <button type="submit">Create</button>
     </form>
     <div id="list"></div>
   </div>
+  <script src="/quotes.js"></script>
   <script src="/list.js"></script>
 </body>
 </html>

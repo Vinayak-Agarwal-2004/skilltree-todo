@@ -3,19 +3,26 @@
 <head>
   <meta charset="utf-8">
   <title>Tree</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body class="tree-page">
   <header>
-    <a href="/">&larr; All trees</a>
+    <a href="/">← ALL TREES</a>
     <span id="tree-name"></span>
-    <span style="flex:1"></span>
+    <span class="level-badge" id="level-badge">LVL 0 / 0</span>
+    <span class="header-quote" id="header-quote"></span>
   </header>
   <div class="canvas-wrap">
-    <button class="add-root" id="add-root">+ Add root</button>
-    <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+    <button class="add-root" id="add-root">+ NEW NODE</button>
+    <div class="canvas-scroll">
+      <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
   </div>
   <aside class="panel empty" id="panel">Select a node to edit it.</aside>
+  <script src="/quotes.js"></script>
   <script src="/tree.js"></script>
 </body>
 </html>
