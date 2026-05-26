@@ -1,17 +1,13 @@
 {
   "name": "skilltree-todo",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "description": "Skill-tree-style todo app with prerequisite DAGs",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/*.test.js"
   },
   "keywords": [],
-  "author": "",
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^12.10.0",
