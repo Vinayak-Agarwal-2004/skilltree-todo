@@ -12,7 +12,7 @@ test('GET /api/trees/:id/tasks returns empty for new tree', async () => {
   const treeId = await makeTree(app);
   const r = await req(app, 'GET', `/api/trees/${treeId}/tasks`);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { tasks: [], edges: [] });
+  assert.deepEqual(r.body, { tasks: [], edges: [], subtasks: [] });
 });
 
 test('POST creates a root task', async () => {

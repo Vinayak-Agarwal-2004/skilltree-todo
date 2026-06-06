@@ -14,6 +14,13 @@ function makeRouter(db) {
     WHERE t.tree_id = ?
     ORDER BY p.task_id, p.prereq_task_id
   `);
+  const subtasksForTree = db.prepare(`
+    SELECT s.id, s.task_id, s.title, s.completed, s.created_at
+    FROM subtasks s
+    JOIN tasks t ON t.id = s.task_id
+    WHERE t.tree_id = ?
+    ORDER BY s.task_id, s.id
+  `);
   const treeExists = db.prepare('SELECT 1 FROM trees WHERE id = ?');
   const taskTreeId = db.prepare('SELECT tree_id FROM tasks WHERE id = ?');
   const insertTask = db.prepare(
@@ -32,7 +39,11 @@ function makeRouter(db) {
   router.get('/trees/:id/tasks', (req, res) => {
     const treeId = Number(req.params.id);
     if (!treeExists.get(treeId)) return res.status(404).json({ error: 'not_found' });
-    res.json({ tasks: tasksForTree.all(treeId), edges: edgesForTree.all(treeId) });
+    res.json({
+      tasks: tasksForTree.all(treeId),
+      edges: edgesForTree.all(treeId),
+      subtasks: subtasksForTree.all(treeId),
+    });
   });
 
   router.post('/trees/:id/tasks', (req, res) => {

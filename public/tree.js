@@ -15,6 +15,7 @@ const PAD = 60;
 const state = {
   tasks: [],
   edges: [],
+  subtasks: [],
   selectedId: null,
   pickMode: false,
   completedIds: new Set(),
@@ -48,6 +49,7 @@ async function load() {
 
   state.tasks = data.tasks;
   state.edges = data.edges;
+  state.subtasks = data.subtasks || [];
 
   const nowCompleted = new Set(state.tasks.filter(t => t.completed).map(t => t.id));
   state.burstQueue = [...nowCompleted].filter(id => !prevCompleted.has(id));
@@ -137,6 +139,15 @@ function computeLayout() {
   return { positions, W, H };
 }
 
+function subtasksFor(taskId) {
+  return state.subtasks.filter(s => s.task_id === taskId);
+}
+
+function autosize(el) {
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
 function stateOf(task) {
   if (task.completed) return 'completed';
   const prereqs = state.edges.filter(e => e.to === task.id).map(e => e.from);
@@ -212,6 +223,16 @@ function render() {
     text.setAttribute('y', '46');
     text.textContent = t.title;
     g.appendChild(text);
+
+    const subs = subtasksFor(t.id);
+    if (subs.length) {
+      const done = subs.filter(s => s.completed).length;
+      const prog = document.createElementNS(SVG_NS, 'text');
+      prog.setAttribute('class', 'subprogress');
+      prog.setAttribute('y', '63');
+      prog.textContent = `${done}/${subs.length}`;
+      g.appendChild(prog);
+    }
     svg.appendChild(g);
 
     if (state.burstQueue.includes(t.id)) burstTargets.push(g);
@@ -264,15 +285,22 @@ function renderPanel() {
   const doneCheck = document.createElement('input');
   doneCheck.type = 'checkbox';
   doneCheck.checked = !!task.completed;
-  doneCheck.disabled = locked;
+  const subs = subtasksFor(task.id);
+  const subtasksIncomplete = subs.some(s => !s.completed);
+  doneCheck.disabled = locked || subtasksIncomplete;
   doneCheck.addEventListener('change', e => patchTask(task.id, { completed: e.target.checked }));
   doneLabel.append(doneCheck, document.createTextNode('COMPLETED'));
-  if (locked) {
+  const hintText = locked
+    ? ' (locked — finish prereqs)'
+    : subtasksIncomplete
+      ? ' (finish subtasks)'
+      : null;
+  if (hintText) {
     const hint = document.createElement('span');
     hint.className = 'muted';
     hint.style.textTransform = 'none';
     hint.style.fontStyle = 'italic';
-    hint.textContent = ' (locked — finish prereqs)';
+    hint.textContent = hintText;
     doneLabel.appendChild(hint);
   }
 
@@ -290,7 +318,65 @@ function renderPanel() {
   delBtn.addEventListener('click', () => deleteTask(task.id));
   actions.append(addBtn, linkBtn, delBtn);
 
-  panel.append(titleLabel, titleInput, descLabel, descInput, divider, doneLabel, actions);
+  const subtaskSection = buildSubtaskSection(task);
+
+  panel.append(titleLabel, titleInput, descLabel, descInput, subtaskSection, divider, doneLabel, actions);
+}
+
+function buildSubtaskSection(task) {
+  const wrap = document.createElement('div');
+  wrap.className = 'subtasks';
+
+  const label = document.createElement('label');
+  label.textContent = 'SUBTASKS';
+  wrap.appendChild(label);
+
+  const list = document.createElement('div');
+  list.className = 'subtask-list';
+  for (const s of subtasksFor(task.id)) {
+    const row = document.createElement('div');
+    row.className = 'subtask-row' + (s.completed ? ' done' : '');
+
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = !!s.completed;
+    check.addEventListener('change', e => patchSubtask(s.id, { completed: e.target.checked }));
+
+    const titleInput = document.createElement('textarea');
+    titleInput.rows = 1;
+    titleInput.value = s.title;
+    titleInput.addEventListener('input', () => autosize(titleInput));
+    titleInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); titleInput.blur(); }
+    });
+    titleInput.addEventListener('blur', e => {
+      const v = e.target.value.trim();
+      if (v && v !== s.title) patchSubtask(s.id, { title: v });
+    });
+    requestAnimationFrame(() => autosize(titleInput));
+
+    const del = document.createElement('button');
+    del.className = 'subtask-del';
+    del.textContent = '×';
+    del.title = 'Delete subtask';
+    del.addEventListener('click', () => deleteSubtask(s.id));
+
+    row.append(check, titleInput, del);
+    list.appendChild(row);
+  }
+  wrap.appendChild(list);
+
+  const addInput = document.createElement('input');
+  addInput.type = 'text';
+  addInput.className = 'subtask-add';
+  addInput.placeholder = '+ add subtask';
+  addInput.addEventListener('keydown', e => {
+    const v = e.target.value.trim();
+    if (e.key === 'Enter' && v) addSubtask(task.id, v);
+  });
+  wrap.appendChild(addInput);
+
+  return wrap;
 }
 
 async function patchTask(id, body) {
@@ -325,6 +411,32 @@ async function deleteTask(id) {
   const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
   if (!res.ok) return toast('DELETE FAILED');
   state.selectedId = null;
+  await load();
+}
+
+async function addSubtask(taskId, title) {
+  const res = await fetch(`/api/tasks/${taskId}/subtasks`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) return toast('CREATE FAILED');
+  await load();
+}
+
+async function patchSubtask(id, body) {
+  const res = await fetch(`/api/subtasks/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return toast('UPDATE FAILED');
+  await load();
+}
+
+async function deleteSubtask(id) {
+  const res = await fetch(`/api/subtasks/${id}`, { method: 'DELETE' });
+  if (!res.ok) return toast('DELETE FAILED');
   await load();
 }
 

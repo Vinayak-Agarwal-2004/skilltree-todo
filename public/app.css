@@ -383,6 +383,12 @@ h1.title {
   user-select: none;
   font-size: 13px;
 }
+.node text.subprogress {
+  fill: var(--muted);
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 8px;
+}
+.node.completed text.subprogress { fill: var(--gold); }
 
 .burst-ring {
   fill: none;
@@ -522,6 +528,68 @@ a:hover .tree-label { fill: var(--text); text-shadow: 0 0 8px var(--accent); }
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.subtask-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.subtask-row { display: flex; align-items: flex-start; gap: 8px; }
+.subtask-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.35;
+  padding: 1px 4px;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.subtask-row textarea:hover { border-color: var(--border); }
+.subtask-row textarea:focus { border-color: var(--accent-dim); }
+.subtask-row.done textarea {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.subtask-row input[type=checkbox] {
+  appearance: none;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--accent-dim);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.subtask-row input[type=checkbox]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.subtask-row input[type=checkbox]:checked::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1a1430;
+  font-size: 11px;
+}
+.subtask-del {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.subtask-del:hover { color: var(--danger, #e0507a); }
+.subtask-add { margin-top: 8px; width: 100%; }
 
 .toast {
   position: fixed;
