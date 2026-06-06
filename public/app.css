@@ -476,11 +476,6 @@ a:hover .tree-label { fill: var(--text); text-shadow: 0 0 8px var(--accent); }
 .panel input[type=text], .panel textarea { width: 100%; }
 .panel textarea { min-height: 90px; resize: vertical; }
 .panel .actions { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
-.panel.pick-mode {
-  outline: 2px dashed var(--accent);
-  outline-offset: -4px;
-  animation: pulseRing 1.4s ease-in-out infinite;
-}
 .panel hr.divider {
   border: 0;
   border-top: 1px dashed var(--border);
@@ -637,3 +632,49 @@ a:hover .tree-label { fill: var(--text); text-shadow: 0 0 8px var(--accent); }
   font-size: 12px;
   opacity: 0.85;
 }
+
+.prereqs { margin-top: 4px; }
+.prereq-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.prereq-row { display: flex; align-items: center; gap: 8px; }
+.prereq-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.prereq-empty { font-style: italic; padding: 2px 0; }
+.prereq-move {
+  flex: 0 0 auto;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.prereq-move:hover { color: var(--accent); border-color: var(--accent-dim); box-shadow: none; }
+.prereq-del {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.prereq-del:hover { color: var(--danger); }
+.prereq-add { margin-top: 8px; }
+.prereq-add-btn {
+  width: 100%;
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  letter-spacing: 0.5px;
+}
+.prereq-add-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: none; }
+.prereq-picker {
+  width: 100%;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent-dim);
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+.prereq-picker:focus { outline: none; border-color: var(--accent); box-shadow: var(--shadow-cyan); }

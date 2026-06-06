@@ -17,7 +17,6 @@ const state = {
   edges: [],
   subtasks: [],
   selectedId: null,
-  pickMode: false,
   completedIds: new Set(),
   burstQueue: [],
   wasFullyCleared: false,
@@ -245,14 +244,11 @@ function render() {
 }
 
 function renderPanel() {
-  panel.classList.toggle('pick-mode', state.pickMode);
   panel.replaceChildren();
 
   if (state.selectedId == null) {
     panel.classList.add('empty');
-    panel.textContent = state.pickMode
-      ? 'Pick mode: click a node to set it as a prerequisite.'
-      : 'Select a node to edit it.';
+    panel.textContent = 'Select a node to edit it.';
     return;
   }
   panel.classList.remove('empty');
@@ -309,18 +305,16 @@ function renderPanel() {
   const addBtn = document.createElement('button');
   addBtn.textContent = '+ Child';
   addBtn.addEventListener('click', () => addChild(task.id));
-  const linkBtn = document.createElement('button');
-  linkBtn.textContent = 'Link prereq';
-  linkBtn.addEventListener('click', () => { state.pickMode = true; renderPanel(); });
   const delBtn = document.createElement('button');
   delBtn.className = 'danger';
   delBtn.textContent = 'Delete';
   delBtn.addEventListener('click', () => deleteTask(task.id));
-  actions.append(addBtn, linkBtn, delBtn);
+  actions.append(addBtn, delBtn);
 
   const subtaskSection = buildSubtaskSection(task);
+  const prereqSection = buildPrereqSection(task);
 
-  panel.append(titleLabel, titleInput, descLabel, descInput, subtaskSection, divider, doneLabel, actions);
+  panel.append(titleLabel, titleInput, descLabel, descInput, subtaskSection, prereqSection, divider, doneLabel, actions);
 }
 
 function buildSubtaskSection(task) {
@@ -375,6 +369,95 @@ function buildSubtaskSection(task) {
     if (e.key === 'Enter' && v) addSubtask(task.id, v);
   });
   wrap.appendChild(addInput);
+
+  return wrap;
+}
+
+// A <select> offering only valid new sources for taskId. Calls onPick(id) on change.
+function buildPrereqPicker(taskId, onPick) {
+  const select = document.createElement('select');
+  select.className = 'prereq-picker';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.disabled = true;
+  placeholder.selected = true;
+  const candidates = validCandidates(taskId);
+  placeholder.textContent = candidates.length ? 'select a prerequisite…' : 'no valid options';
+  select.appendChild(placeholder);
+  for (const c of candidates) {
+    const opt = document.createElement('option');
+    opt.value = String(c.id);
+    opt.textContent = c.title;
+    select.appendChild(opt);
+  }
+  select.addEventListener('change', () => {
+    const id = Number(select.value);
+    if (id) onPick(id);
+  });
+  return select;
+}
+
+function buildPrereqSection(task) {
+  const wrap = document.createElement('div');
+  wrap.className = 'prereqs';
+
+  const label = document.createElement('label');
+  label.textContent = 'PREREQUISITES';
+  wrap.appendChild(label);
+
+  const list = document.createElement('div');
+  list.className = 'prereq-list';
+  const prereqIds = prereqIdsOf(task.id);
+  if (prereqIds.length === 0) {
+    const none = document.createElement('div');
+    none.className = 'prereq-empty muted';
+    none.textContent = 'none yet';
+    list.appendChild(none);
+  } else {
+    for (const pid of prereqIds) {
+      const src = state.tasks.find(t => t.id === pid);
+      if (!src) continue;
+      const row = document.createElement('div');
+      row.className = 'prereq-row';
+
+      const name = document.createElement('span');
+      name.className = 'prereq-name';
+      name.textContent = src.title;
+
+      const moveBtn = document.createElement('button');
+      moveBtn.className = 'prereq-move';
+      moveBtn.textContent = 'move';
+      moveBtn.title = 'Re-point this link to a different prerequisite';
+      moveBtn.addEventListener('click', () => {
+        const picker = buildPrereqPicker(task.id, newId => movePrereq(task.id, pid, newId));
+        row.replaceChildren(picker);
+        picker.focus();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'prereq-del';
+      delBtn.textContent = '×';
+      delBtn.title = 'Unlink this prerequisite';
+      delBtn.addEventListener('click', () => removePrereq(task.id, pid));
+
+      row.append(name, moveBtn, delBtn);
+      list.appendChild(row);
+    }
+  }
+  wrap.appendChild(list);
+
+  const addWrap = document.createElement('div');
+  addWrap.className = 'prereq-add';
+  const addBtn = document.createElement('button');
+  addBtn.className = 'prereq-add-btn';
+  addBtn.textContent = '+ add prerequisite';
+  addBtn.addEventListener('click', () => {
+    const picker = buildPrereqPicker(task.id, newId => addPrereq(task.id, newId));
+    addWrap.replaceChildren(picker);
+    picker.focus();
+  });
+  addWrap.appendChild(addBtn);
+  wrap.appendChild(addWrap);
 
   return wrap;
 }
@@ -440,22 +523,84 @@ async function deleteSubtask(id) {
   await load();
 }
 
+// All task ids that are direct prerequisites of taskId (edges S -> taskId).
+function prereqIdsOf(taskId) {
+  return state.edges.filter(e => e.to === taskId).map(e => e.from);
+}
+
+// All tasks reachable forward from taskId (its transitive dependents).
+// Mirrors lib/cycles.js#wouldCreateCycle: a node here would create a cycle
+// if added as a prerequisite of taskId.
+function dependentsOf(taskId) {
+  const out = new Set();
+  const stack = [taskId];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const e of state.edges) {
+      if (e.from === cur && !out.has(e.to)) {
+        out.add(e.to);
+        stack.push(e.to);
+      }
+    }
+  }
+  return out;
+}
+
+// Tasks that may legally become a new prerequisite of taskId:
+// not itself, not already a prerequisite, not a dependent (would cycle).
+function validCandidates(taskId) {
+  const current = new Set(prereqIdsOf(taskId));
+  const deps = dependentsOf(taskId);
+  return state.tasks
+    .filter(t => t.id !== taskId && !current.has(t.id) && !deps.has(t.id))
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
+async function addPrereq(taskId, prereqId) {
+  const res = await fetch(`/api/tasks/${taskId}/prereqs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prereq_id: prereqId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    toast(err.error === 'cycle' ? 'CYCLE DETECTED' : 'LINK FAILED');
+  }
+  await load();
+}
+
+async function removePrereq(taskId, prereqId) {
+  const res = await fetch(`/api/tasks/${taskId}/prereqs/${prereqId}`, { method: 'DELETE' });
+  if (!res.ok) toast('UNLINK FAILED');
+  await load();
+}
+
+// Re-point a link: add the new source first so a failure can never drop the
+// existing constraint, then remove the old source.
+async function movePrereq(taskId, oldPrereqId, newPrereqId) {
+  const addRes = await fetch(`/api/tasks/${taskId}/prereqs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prereq_id: newPrereqId }),
+  });
+  if (!addRes.ok) {
+    const err = await addRes.json().catch(() => ({}));
+    toast(err.error === 'cycle' ? 'CYCLE DETECTED' : 'LINK FAILED');
+    await load();
+    return;
+  }
+  await fetch(`/api/tasks/${taskId}/prereqs/${oldPrereqId}`, { method: 'DELETE' });
+  await load();
+}
+
 svg.addEventListener('click', e => {
   const g = e.target.closest('g.node');
   if (!g) {
-    if (!state.pickMode) {
-      state.selectedId = null;
-      renderPanel();
-    }
+    state.selectedId = null;
+    renderPanel();
     return;
   }
-  const id = Number(g.dataset.id);
-  if (state.pickMode && state.selectedId && id !== state.selectedId) {
-    linkPrereq(state.selectedId, id);
-    return;
-  }
-  state.selectedId = id;
-  state.pickMode = false;
+  state.selectedId = Number(g.dataset.id);
   renderPanel();
 });
 
@@ -472,20 +617,6 @@ addRootBtn.addEventListener('click', async () => {
 });
 
 window.addEventListener('resize', render);
-
-async function linkPrereq(taskId, prereqId) {
-  state.pickMode = false;
-  const res = await fetch(`/api/tasks/${taskId}/prereqs`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ prereq_id: prereqId }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    toast(err.error === 'cycle' ? 'CYCLE DETECTED' : 'LINK FAILED');
-  }
-  await load();
-}
 
 setHeaderQuote();
 load();
