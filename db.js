@@ -35,6 +35,9 @@ const SCHEMA = [
      id INTEGER PRIMARY KEY,
      name TEXT NOT NULL,
      url TEXT NOT NULL UNIQUE,
+     due_date TEXT,
+     type TEXT NOT NULL DEFAULT 'random',
+     priority TEXT NOT NULL DEFAULT 'normal',
      synced_at TEXT,
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    )`,
@@ -57,12 +60,31 @@ const SCHEMA = [
    )`,
 ];
 
+// Additive, idempotent column adds for databases created before a column
+// existed. CREATE TABLE IF NOT EXISTS never alters an existing table, so new
+// columns on already-created tables must be added here. Non-destructive.
+const MIGRATIONS = [
+  ['playlists', 'due_date', 'TEXT'],
+  // priority is retired in favor of type; the column is kept (dormant) so older
+  // databases aren't rewritten.
+  ['playlists', 'priority', "TEXT NOT NULL DEFAULT 'normal'"],
+  ['playlists', 'type', "TEXT NOT NULL DEFAULT 'random'"],
+];
+
+function ensureColumn(db, table, column, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some(c => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+  }
+}
+
 function open(dbPath = DEFAULT_PATH) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   for (const stmt of SCHEMA) db.prepare(stmt).run();
+  for (const [table, column, def] of MIGRATIONS) ensureColumn(db, table, column, def);
   return db;
 }
 

@@ -32,6 +32,20 @@ function playlist(name, durations) {
   };
 }
 
+function seeded(seed) {
+  return function () {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function isoDaysFromNow(days) {
+  return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+}
+
 test('POST /api/playlists parses and stores a playlist with derived stats', async () => {
   const data = playlist('Algs', [60, 120, null]);
   const { app } = makeVideoApp({ fetchPlaylist: async () => data });
@@ -165,4 +179,105 @@ test('sync upserts video metadata while preserving watched flags', async () => {
   assert.equal(first.title, 'updated');
   assert.equal(first.duration_seconds, 99);
   assert.equal(first.watched, 1); // preserved across the sync
+});
+
+test('POST /api/playlists stores due_date and type', async () => {
+  const { app } = makeVideoApp({ fetchPlaylist: async () => playlist('P', [60]) });
+  const create = await req(app, 'POST', '/api/playlists', {
+    url: 'http://x',
+    type: 'courses',
+    due_date: '2026-12-31',
+  });
+  assert.equal(create.status, 201);
+  assert.equal(create.body.type, 'courses');
+  assert.equal(create.body.due_date, '2026-12-31');
+
+  const list = await req(app, 'GET', '/api/playlists');
+  assert.equal(list.body[0].type, 'courses');
+  assert.equal(list.body[0].due_date, '2026-12-31');
+});
+
+test('POST /api/playlists defaults type to random and rejects bad type/due_date', async () => {
+  let called = false;
+  const { app } = makeVideoApp({
+    fetchPlaylist: async () => {
+      called = true;
+      return playlist('P', [60]);
+    },
+  });
+  const ok = await req(app, 'POST', '/api/playlists', { url: 'http://ok' });
+  assert.equal(ok.body.type, 'random'); // default
+
+  const badT = await req(app, 'POST', '/api/playlists', { url: 'http://x', type: 'invalid' });
+  assert.equal(badT.status, 400);
+  const badD = await req(app, 'POST', '/api/playlists', { url: 'http://x', due_date: '12/31/2026' });
+  assert.equal(badD.status, 400);
+  assert.equal(called, true); // only the valid create reached yt-dlp
+});
+
+test('PATCH /api/playlists/:id edits type and due_date, and clears the date', async () => {
+  const { app } = makeVideoApp({ fetchPlaylist: async () => playlist('P', [60]) });
+  const create = await req(app, 'POST', '/api/playlists', { url: 'http://x' });
+  const id = create.body.id;
+  assert.equal(create.body.type, 'random');
+
+  const upd = await req(app, 'PATCH', `/api/playlists/${id}`, {
+    type: 'courses',
+    due_date: '2026-07-01',
+  });
+  assert.equal(upd.status, 200);
+  assert.equal(upd.body.type, 'courses');
+  assert.equal(upd.body.due_date, '2026-07-01');
+
+  const cleared = await req(app, 'PATCH', `/api/playlists/${id}`, { due_date: null });
+  assert.equal(cleared.body.due_date, null);
+  assert.equal(cleared.body.type, 'courses'); // unchanged
+
+  const bad = await req(app, 'PATCH', `/api/playlists/${id}`, { type: 'nope' });
+  assert.equal(bad.status, 400);
+  const missing = await req(app, 'PATCH', '/api/playlists/99999', { type: 'courses' });
+  assert.equal(missing.status, 404);
+});
+
+test('daily set favors an overdue playlist', async () => {
+  const byUrl = {
+    'http://urgent': playlist('URG', Array(14).fill(600)),
+    'http://chill': playlist('CHILL', Array(14).fill(600)),
+  };
+  const { app } = makeVideoApp({
+    fetchPlaylist: async url => byUrl[url],
+    rng: seeded(123),
+    targetSeconds: 7200, // 12 videos of 600s
+  });
+  await req(app, 'POST', '/api/playlists', { url: 'http://chill' });
+  await req(app, 'POST', '/api/playlists', {
+    url: 'http://urgent',
+    due_date: isoDaysFromNow(-5), // overdue -> strongest weight
+  });
+
+  const daily = await req(app, 'GET', '/api/daily');
+  const urgent = daily.body.videos.filter(v => v.playlist_name === 'URG').length;
+  assert.ok(
+    urgent > daily.body.videos.length / 2,
+    `expected the overdue playlist to dominate, got ${urgent}/${daily.body.videos.length}`
+  );
+});
+
+test('courses expose only their next in-order video; advances as watched', async () => {
+  const { app } = makeVideoApp({
+    fetchPlaylist: async () => playlist('C', [60, 60, 60]),
+    targetSeconds: 7200,
+    rng: seeded(1),
+  });
+  const create = await req(app, 'POST', '/api/playlists', { url: 'http://c', type: 'courses' });
+  const vids = (await req(app, 'GET', `/api/playlists/${create.body.id}/videos`)).body;
+
+  const day1 = await req(app, 'GET', '/api/daily');
+  assert.equal(day1.body.videos.length, 1); // only the first in-order video is eligible
+  assert.equal(day1.body.videos[0].id, vids[0].id);
+
+  await req(app, 'PATCH', `/api/videos/${vids[0].id}`, { watched: true });
+  const day2 = await req(app, 'POST', '/api/daily/reshuffle');
+  assert.equal(day2.body.videos.length, 1);
+  assert.equal(day2.body.videos[0].id, vids[1].id); // next in order becomes available
 });
