@@ -30,6 +30,29 @@ Requires Node.js 20+. No build step — the frontend is plain HTML/CSS/JS.
 - **Cycle detection** — prevents circular dependencies
 - **SVG visualization** — layered graph layout with animated edges and node states
 - **All-trees view** — see every tree on a single canvas at `/all`
+- **Daily videos** — paste YouTube playlist links and get a random ~2-hour watch set each day at `/videos`, marking videos watched as you go
+
+## Daily Videos (yt-dlp)
+
+The `/videos` page auto-parses playlist details (name, video count, average length) by shelling out to [`yt-dlp`](https://github.com/yt-dlp/yt-dlp). Install it once. A virtualenv keeps it isolated from system Python (and avoids Debian/Raspberry Pi's PEP 668 block):
+
+```bash
+python3 -m venv .venv
+./.venv/bin/pip install -U yt-dlp
+# Update later with:  ./.venv/bin/pip install -U yt-dlp
+```
+
+The server runs `yt-dlp` from your `PATH` by default. Since a venv binary isn't on `PATH` unless activated, either set **`YTDLP_BIN`** to the venv binary or symlink it onto your `PATH`:
+
+```bash
+# Option A — point the server straight at the venv (works for systemd too):
+YTDLP_BIN="$(pwd)/.venv/bin/yt-dlp" npm start
+
+# Option B — put it on PATH once:
+ln -sf "$(pwd)/.venv/bin/yt-dlp" ~/.local/bin/yt-dlp
+```
+
+(A system/`pipx` install, or the standalone binary, work just as well — set `YTDLP_BIN` to wherever it lives.) If `yt-dlp` can't be found, adding a playlist returns a clear error. Each video is marked watched only when you check it off, and watched videos drop out of future daily sets; use **Reshuffle** to regenerate the day's set.
 
 ## Node States
 
@@ -52,6 +75,14 @@ Requires Node.js 20+. No build step — the frontend is plain HTML/CSS/JS.
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/:id/prereqs` | Add a prerequisite edge |
 | DELETE | `/api/tasks/:id/prereqs/:prereqId` | Remove a prerequisite edge |
+| GET | `/api/playlists` | List playlists with derived counts and average length |
+| POST | `/api/playlists` | Add a playlist by `url` (parsed via yt-dlp) |
+| POST | `/api/playlists/:id/sync` | Re-fetch a playlist, preserving watched flags |
+| GET | `/api/playlists/:id/videos` | List a playlist's videos |
+| DELETE | `/api/playlists/:id` | Delete a playlist and its videos |
+| GET | `/api/daily` | Today's locked ~2-hour set (generated on first load) |
+| POST | `/api/daily/reshuffle` | Regenerate today's set |
+| PATCH | `/api/videos/:id` | Mark a video `watched` true/false |
 
 ## Tests
 

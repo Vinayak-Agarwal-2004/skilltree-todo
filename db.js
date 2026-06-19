@@ -30,6 +30,31 @@ const SCHEMA = [
      completed INTEGER NOT NULL DEFAULT 0,
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    )`,
+  // Video watcher: YouTube playlists, their videos, and the per-day pick set.
+  `CREATE TABLE IF NOT EXISTS playlists (
+     id INTEGER PRIMARY KEY,
+     name TEXT NOT NULL,
+     url TEXT NOT NULL UNIQUE,
+     synced_at TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   )`,
+  `CREATE TABLE IF NOT EXISTS videos (
+     id INTEGER PRIMARY KEY,
+     playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+     youtube_id TEXT NOT NULL UNIQUE,
+     title TEXT NOT NULL DEFAULT '',
+     duration_seconds INTEGER,
+     position INTEGER,
+     watched INTEGER NOT NULL DEFAULT 0,
+     watched_at TEXT,
+     added_at TEXT NOT NULL DEFAULT (datetime('now'))
+   )`,
+  `CREATE TABLE IF NOT EXISTS daily_picks (
+     plan_date TEXT NOT NULL,
+     video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+     position INTEGER,
+     PRIMARY KEY (plan_date, video_id)
+   )`,
 ];
 
 function open(dbPath = DEFAULT_PATH) {
@@ -41,4 +66,4 @@ function open(dbPath = DEFAULT_PATH) {
   return db;
 }
 
-module.exports = { open };
+module.exports = { open, DEFAULT_PATH };

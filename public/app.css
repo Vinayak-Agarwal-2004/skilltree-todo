@@ -678,3 +678,151 @@ a:hover .tree-label { fill: var(--text); text-shadow: 0 0 8px var(--accent); }
   padding: 6px 10px;
 }
 .prereq-picker:focus { outline: none; border-color: var(--accent); box-shadow: var(--shadow-cyan); }
+
+@keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 4, 16, 0.72);
+  backdrop-filter: blur(2px);
+  animation: modalFade 140ms ease;
+}
+.modal {
+  width: min(420px, 92vw);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--accent-dim);
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: var(--shadow-cyan);
+}
+.modal-heading {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--accent);
+  letter-spacing: 1px;
+  text-shadow: 0 0 6px rgba(92,242,255,0.6);
+}
+.modal label {
+  display: block;
+  margin-top: 14px;
+  color: var(--accent);
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.modal input[type=text], .modal textarea { width: 100%; margin-top: 6px; }
+.modal textarea { min-height: 70px; resize: vertical; }
+.modal-message { color: var(--text); line-height: 1.5; }
+.modal-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions button.primary {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.modal-actions button.primary:hover { box-shadow: var(--shadow-cyan); }
+
+/* --- video watcher (/videos) --- */
+.video-section { margin-bottom: 28px; }
+.section-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.section-title {
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 1px;
+  text-shadow: 0 0 6px rgba(92,242,255,0.5);
+}
+.daily-meta { flex: 1; color: var(--muted); font-size: 12px; }
+.reshuffle-btn {
+  flex: 0 0 auto;
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--accent);
+  border-color: var(--accent-dim);
+  padding: 7px 10px;
+}
+
+.video-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: linear-gradient(90deg, var(--panel-2), var(--panel));
+  transition: border-color 140ms, box-shadow 140ms;
+}
+.video-card:hover { border-color: var(--accent-dim); }
+.video-card.watched { opacity: 0.55; }
+.video-card.watched .video-title { text-decoration: line-through; color: var(--muted); }
+.video-body { flex: 1; min-width: 0; }
+.video-title {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.video-title:hover { color: var(--accent); }
+.video-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.video-dur {
+  flex: 0 0 auto;
+  color: var(--gold);
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 9px;
+  padding-top: 2px;
+}
+.video-card input[type=checkbox] {
+  appearance: none;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--accent-dim);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 120ms, background 200ms, box-shadow 120ms;
+}
+.video-card input[type=checkbox]:hover { border-color: var(--accent); }
+.video-card input[type=checkbox]:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: var(--shadow-gold);
+}
+.video-card input[type=checkbox]:checked::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1a1430;
+  font-family: 'Press Start 2P', ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.new-playlist { display: flex; gap: 8px; margin-bottom: 14px; }
+.new-playlist input { flex: 1; }
+.playlist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: linear-gradient(90deg, var(--panel-2), var(--panel));
+}
+.playlist-info { min-width: 0; }
+.playlist-name { font-weight: 500; letter-spacing: 0.5px; overflow-wrap: anywhere; }
+.playlist-stats { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.playlist-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+.playlist-actions button { font-size: 12px; padding: 5px 9px; }

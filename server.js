@@ -16,6 +16,10 @@ function createApp(db) {
     res.sendFile(path.join(__dirname, 'public', 'all.html'));
   });
 
+  app.get('/videos', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'videos.html'));
+  });
+
   const treesRouter = require('./routes/trees').makeRouter(db);
   app.use('/api/trees', treesRouter);
 
@@ -27,6 +31,9 @@ function createApp(db) {
 
   const subtasksRouter = require('./routes/subtasks').makeRouter(db);
   app.use('/api', subtasksRouter);
+
+  const videosRouter = require('./routes/videos').makeRouter(db);
+  app.use('/api', videosRouter);
 
   app.use((err, req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });

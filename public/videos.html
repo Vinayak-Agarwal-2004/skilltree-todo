@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Daily Videos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="container">
+    <a class="all-trees-link" href="/">← BACK</a>
+    <h1 class="title">◆ DAILY VIDEOS ◆</h1>
+    <div class="subtitle">a fresh ~2 hour shuffle every day</div>
+
+    <section class="video-section">
+      <div class="section-head">
+        <span class="section-title">TODAY</span>
+        <span class="daily-meta" id="daily-meta"></span>
+        <button class="reshuffle-btn" id="reshuffle" type="button">⟳ RESHUFFLE</button>
+      </div>
+      <div id="daily"></div>
+    </section>
+
+    <section class="video-section">
+      <div class="section-head">
+        <span class="section-title">PLAYLISTS</span>
+      </div>
+      <form class="new-playlist" id="new-playlist">
+        <input id="playlist-url" placeholder="Paste a YouTube playlist URL" required>
+        <button type="submit" id="add-playlist">Add</button>
+      </form>
+      <div id="playlists"></div>
+    </section>
+  </div>
+  <script src="/ui.js"></script>
+  <script src="/videos.js"></script>
+</body>
+</html>
