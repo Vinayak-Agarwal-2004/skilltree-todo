@@ -8,32 +8,27 @@
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <div class="container">
-    <a class="all-trees-link" href="/">← BACK</a>
-    <h1 class="title">◆ DAILY VIDEOS ◆</h1>
-    <div class="subtitle">a fresh ~2 hour shuffle every day</div>
+<body class="video-page">
+  <header>
+    <a href="/">← BACK</a>
+    <span class="page-name">◆ DAILY VIDEOS ◆</span>
+    <span class="daily-meta" id="daily-meta"></span>
+    <button class="reshuffle-btn" id="reshuffle" type="button">⟳ RESHUFFLE</button>
+  </header>
 
+  <div class="video-main">
     <section class="video-section">
-      <div class="section-head">
-        <span class="section-title">TODAY</span>
-        <span class="daily-meta" id="daily-meta"></span>
-        <button class="reshuffle-btn" id="reshuffle" type="button">⟳ RESHUFFLE</button>
-      </div>
+      <div class="section-head"><span class="section-title">TODAY</span></div>
       <div id="daily"></div>
     </section>
-
     <section class="video-section">
-      <div class="section-head">
-        <span class="section-title">PLAYLISTS</span>
-      </div>
-      <form class="new-playlist" id="new-playlist">
-        <input id="playlist-url" placeholder="Paste a YouTube playlist URL" required>
-        <button type="submit" id="add-playlist">Add</button>
-      </form>
+      <div class="section-head"><span class="section-title">PLAYLISTS</span></div>
       <div id="playlists"></div>
     </section>
   </div>
+
+  <aside class="panel" id="panel"></aside>
+
   <script src="/ui.js"></script>
   <script src="/videos.js"></script>
 </body>

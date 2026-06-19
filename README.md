@@ -30,7 +30,7 @@ Requires Node.js 20+. No build step — the frontend is plain HTML/CSS/JS.
 - **Cycle detection** — prevents circular dependencies
 - **SVG visualization** — layered graph layout with animated edges and node states
 - **All-trees view** — see every tree on a single canvas at `/all`
-- **Daily videos** — paste YouTube playlist links and get a random ~2-hour watch set each day at `/videos`, marking videos watched as you go
+- **Daily videos** — paste YouTube playlist links and get a ~2-hour watch set each day at `/videos`, marking videos watched as you go
 
 ## Daily Videos (yt-dlp)
 
@@ -52,7 +52,9 @@ YTDLP_BIN="$(pwd)/.venv/bin/yt-dlp" npm start
 ln -sf "$(pwd)/.venv/bin/yt-dlp" ~/.local/bin/yt-dlp
 ```
 
-(A system/`pipx` install, or the standalone binary, work just as well — set `YTDLP_BIN` to wherever it lives.) If `yt-dlp` can't be found, adding a playlist returns a clear error. Each video is marked watched only when you check it off, and watched videos drop out of future daily sets; use **Reshuffle** to regenerate the day's set.
+(A system/`pipx` install, or the standalone binary, work just as well — set `YTDLP_BIN` to wherever it lives.) If `yt-dlp` can't be found, adding a playlist returns a clear error.
+
+Each day a fresh set is assembled to land as close to **2 hours** as possible. Each playlist has a **type**: **Random** (any unwatched video may be picked) or **Courses** (videos are followed strictly in order — only the next unwatched one is eligible). An optional **due date** pulls a playlist's videos in sooner as the deadline nears or passes. Videos are marked watched only when you check them off (in today's set *or* from a playlist's video list in the side panel), and watched videos drop out of future sets; use **Reshuffle** to regenerate the day. Add playlists from the side panel; per-playlist **Settings** (type, due date, sync, delete) live behind a popup.
 
 ## Node States
 
@@ -76,7 +78,8 @@ ln -sf "$(pwd)/.venv/bin/yt-dlp" ~/.local/bin/yt-dlp
 | POST | `/api/tasks/:id/prereqs` | Add a prerequisite edge |
 | DELETE | `/api/tasks/:id/prereqs/:prereqId` | Remove a prerequisite edge |
 | GET | `/api/playlists` | List playlists with derived counts and average length |
-| POST | `/api/playlists` | Add a playlist by `url` (parsed via yt-dlp) |
+| POST | `/api/playlists` | Add a playlist by `url` (optional `type`, `due_date`) |
+| PATCH | `/api/playlists/:id` | Edit `name` / `type` / `due_date` |
 | POST | `/api/playlists/:id/sync` | Re-fetch a playlist, preserving watched flags |
 | GET | `/api/playlists/:id/videos` | List a playlist's videos |
 | DELETE | `/api/playlists/:id` | Delete a playlist and its videos |
