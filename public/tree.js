@@ -182,6 +182,7 @@ function spawnBurst(group) {
 }
 
 function render() {
+  const { scrollLeft, scrollTop } = scrollEl;
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   const { positions: pos, W, H } = computeLayout();
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -239,6 +240,9 @@ function render() {
 
   for (const g of burstTargets) spawnBurst(g);
   state.burstQueue = [];
+
+  scrollEl.scrollLeft = scrollLeft;
+  scrollEl.scrollTop = scrollTop;
 
   renderPanel();
 }
@@ -476,12 +480,12 @@ async function patchTask(id, body) {
 }
 
 async function addChild(parentId) {
-  const title = prompt('Child task title?');
-  if (!title) return;
+  const r = await UI.nodeDialog({ heading: 'New child node' });
+  if (!r) return;
   const res = await fetch(`/api/trees/${TREE_ID}/tasks`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title, prereq_ids: [parentId] }),
+    body: JSON.stringify({ title: r.title, description: r.description, prereq_ids: [parentId] }),
   });
   if (!res.ok) return toast('CREATE FAILED');
   const created = await res.json();
@@ -490,7 +494,7 @@ async function addChild(parentId) {
 }
 
 async function deleteTask(id) {
-  if (!confirm('Delete this task?')) return;
+  if (!(await UI.confirm('Delete this task?'))) return;
   const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
   if (!res.ok) return toast('DELETE FAILED');
   state.selectedId = null;
@@ -605,15 +609,31 @@ svg.addEventListener('click', e => {
 });
 
 addRootBtn.addEventListener('click', async () => {
-  const title = prompt('Task title?');
-  if (!title) return;
+  const r = await UI.nodeDialog({ heading: 'New node' });
+  if (!r) return;
   const res = await fetch(`/api/trees/${TREE_ID}/tasks`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify({ title: r.title, description: r.description }),
   });
   if (!res.ok) return toast('CREATE FAILED');
   await load();
+});
+
+// Keyboard shortcuts: Esc commits/deselects, Delete removes the selected node.
+window.addEventListener('keydown', e => {
+  if (UI.isOpen()) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
+  if (e.key === 'Escape') {
+    if (typing) return e.target.blur();
+    if (state.selectedId != null) { state.selectedId = null; renderPanel(); }
+    return;
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && state.selectedId != null) {
+    e.preventDefault();
+    deleteTask(state.selectedId);
+  }
 });
 
 window.addEventListener('resize', render);
