@@ -134,3 +134,25 @@
 
   window.UI = { nodeDialog, confirm, isOpen };
 })();
+
+// Freeze every CSS animation while the tab is in the background. See the
+// "Animation throttling" block in app.css for why this matters here.
+(function () {
+  function sync() {
+    document.body.classList.toggle('paused', document.hidden);
+  }
+  document.addEventListener('visibilitychange', sync);
+  sync();
+})();
+
+// A fetch that fails at the network level (offline, wifi drop, server
+// restarting) rejects with a TypeError. Nothing in the page scripts catches
+// that -- the .catch() calls there only guard against a malformed error body --
+// so it used to fail completely silently. Surface it via whichever page's
+// toast() is in scope. Deliberately not preventDefault()ed, so genuine bugs
+// still reach the console.
+window.addEventListener('unhandledrejection', e => {
+  if (e.reason instanceof TypeError && typeof window.toast === 'function') {
+    window.toast('COULD NOT REACH SERVER');
+  }
+});

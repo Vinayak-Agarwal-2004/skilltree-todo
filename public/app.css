@@ -980,3 +980,57 @@ a:hover .tree-label { fill: var(--text); text-shadow: 0 0 8px var(--accent); }
 }
 .modal-ops { display: flex; gap: 8px; margin-top: 14px; }
 .modal-ops button { flex: 1; }
+
+/* --- Animation throttling -------------------------------------------------
+   The node/edge glows are `infinite` and there is one per available node, per
+   completed node and per active edge -- on /all that is every node of every
+   tree at once, animating `filter: drop-shadow`, forever. Nothing throttles a
+   CSS animation in a hidden tab, and this box runs openbox with no compositor,
+   so the repaint cost is real. Freeze them while the tab is hidden, and honor
+   a system reduced-motion preference outright. */
+body.paused *,
+body.paused *::before,
+body.paused *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --- Narrow screens -------------------------------------------------------
+   The two-pane pages are fixed `1fr 340px` / `1fr 360px` grids, which leaves no
+   usable canvas on a phone. Below 720px, stack the panel under the canvas and
+   let the page scroll instead of pinning to 100vh. */
+@media (max-width: 720px) {
+  .tree-page,
+  .video-page {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  .panel {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    max-height: 50vh;
+    padding: 14px;
+  }
+  .tree-page header,
+  .video-page header {
+    grid-column: 1;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .canvas-scroll {
+    min-height: 55vh;
+  }
+  /* Press Start 2P is very wide; ease it off on small screens. */
+  body { font-size: 12px; }
+  .panel .actions { flex-direction: column; }
+  .panel .actions button { width: 100%; }
+}

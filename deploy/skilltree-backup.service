@@ -1,9 +1,20 @@
 [Unit]
 Description=Skilltree Todo DB backup (oneshot)
-After=network.target
+RequiresMountsFor=/srv/media
 
 [Service]
 Type=oneshot
-User=pi
-WorkingDirectory=/home/pi/disk-store/skilltree-todo
+User=devi
+Group=media
+WorkingDirectory=/srv/media/apps/skilltree-todo
 ExecStart=/usr/bin/node scripts/backup.js
+Environment=BACKUP_DIR=/home/devi/backups/skilltree
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+# ProtectHome=yes would hide /home entirely, including the backup target.
+# tmpfs blanks /home and BindPaths mounts back just the one directory.
+ProtectHome=tmpfs
+BindPaths=/home/devi/backups/skilltree
+ReadWritePaths=/srv/media/apps/skilltree-todo /home/devi/backups/skilltree

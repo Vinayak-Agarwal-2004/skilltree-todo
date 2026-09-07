@@ -44,3 +44,38 @@ test('POST rejects cross-tree prerequisite', async () => {
   const r = await req(app, 'POST', `/api/trees/${t2}/tasks`, { title: 'B', prereq_ids: [a.body.id] });
   assert.equal(r.status, 409);
 });
+
+test('PATCH completed returns the ids the cascade changed', async () => {
+  const { app } = makeApp();
+  const treeId = await makeTree(app);
+  const a = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'a' })).body;
+  const b = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, {
+    title: 'b', prereq_ids: [a.id],
+  })).body;
+  const c = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, {
+    title: 'c', prereq_ids: [b.id],
+  })).body;
+
+  // Completing touches only the task itself.
+  for (const t of [a, b, c]) {
+    const r = await req(app, 'PATCH', `/api/tasks/${t.id}`, { completed: true });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.changed, [t.id]);
+  }
+
+  // Uncompleting the root cascades to every transitive dependent. The client
+  // relies on this list to patch those nodes without refetching the tree.
+  const r = await req(app, 'PATCH', `/api/tasks/${a.id}`, { completed: false });
+  assert.equal(r.status, 200);
+  assert.deepEqual([...r.body.changed].sort((x, y) => x - y), [a.id, b.id, c.id]);
+});
+
+test('PATCH title alone reports no completion changes', async () => {
+  const { app } = makeApp();
+  const treeId = await makeTree(app);
+  const t = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'x' })).body;
+  const r = await req(app, 'PATCH', `/api/tasks/${t.id}`, { title: 'renamed' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.title, 'renamed');
+  assert.deepEqual(r.body.changed, []);
+});

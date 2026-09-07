@@ -11,7 +11,10 @@ const { DEFAULT_PATH } = require('../db');
 const { filesToPrune } = require('../lib/backup-rotation');
 
 const KEEP = Number(process.env.BACKUP_KEEP || 14);
-const BACKUP_DIR = path.join(path.dirname(DEFAULT_PATH), 'backups');
+// Backups default to sitting beside the DB, but the deployed service points
+// this at the SSD so a failure of the disk holding the live DB does not take
+// the backups with it.
+const BACKUP_DIR = process.env.BACKUP_DIR || path.join(path.dirname(DEFAULT_PATH), 'backups');
 
 function timestamp(d = new Date()) {
   const p = n => String(n).padStart(2, '0');

@@ -56,6 +56,38 @@ ln -sf "$(pwd)/.venv/bin/yt-dlp" ~/.local/bin/yt-dlp
 
 Each day a fresh set is assembled to land as close to **2 hours** as possible. Each playlist has a **type**: **Random** (any unwatched video may be picked) or **Courses** (videos are followed strictly in order — only the next unwatched one is eligible). An optional **due date** pulls a playlist's videos in sooner as the deadline nears or passes. Videos are marked watched only when you check them off (in today's set *or* from a playlist's video list in the side panel), and watched videos drop out of future sets; use **Reshuffle** to regenerate the day. Add playlists from the side panel; per-playlist **Settings** (type, due date, sync, delete) live behind a popup.
 
+## Running as a service
+
+The app is deployed on the Ubuntu box at `/srv/media/apps/skilltree-todo` and runs under
+systemd, so it starts at boot with no login required.
+
+```bash
+sudo systemctl status skilltree          # is it up
+sudo systemctl restart skilltree         # after a code change
+journalctl -u skilltree -f               # live logs
+```
+
+Reachable on the LAN at `http://192.168.29.223:3000`. Note there is **no
+authentication** and `ufw` is inactive, so the router is the only boundary.
+
+`deploy/` holds the canonical copies of the three unit files; edit them there and copy
+into `/etc/systemd/system/` followed by `systemctl daemon-reload`.
+
+| Unit | Role |
+|---|---|
+| `skilltree.service` | The server. `Restart=always`, `RequiresMountsFor=/srv/media` so it never starts without the HDD. |
+| `skilltree-backup.service` | Oneshot DB snapshot + rotation. |
+| `skilltree-backup.timer` | Runs the above daily, `Persistent=true` so a missed run catches up. |
+
+**Backups live on the SSD** at `/home/devi/backups/skilltree` (via `BACKUP_DIR`), not
+beside the database, so losing the HDD does not take the backups with it. The newest 14
+are kept — override with `BACKUP_KEEP`. Restore with `npm run restore` (no argument lists
+what is available); it refuses to overwrite a live database unless you stop the service
+first.
+
+The server traps `SIGTERM` to checkpoint the WAL and close SQLite cleanly, so
+`systemctl restart` is safe and the `-wal` file does not grow without bound.
+
 ## Node States
 
 | State | Meaning |

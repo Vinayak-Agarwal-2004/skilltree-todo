@@ -58,6 +58,15 @@ const SCHEMA = [
      position INTEGER,
      PRIMARY KEY (plan_date, video_id)
    )`,
+  // Indexes for the columns the hot queries join and filter on. Nothing above
+  // declares an index beyond its primary key, so these lookups are full scans
+  // without them. Note prerequisites' PK is (task_id, prereq_task_id), which
+  // cannot serve a lookup by prereq_task_id alone -- that is the cascade path
+  // in lib/completion.js#setCompleted.
+  `CREATE INDEX IF NOT EXISTS idx_tasks_tree ON tasks(tree_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_prereqs_prereq ON prerequisites(prereq_task_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_subtasks_task ON subtasks(task_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_videos_playlist ON videos(playlist_id, watched)`,
 ];
 
 // Additive, idempotent column adds for databases created before a column
@@ -83,6 +92,12 @@ function open(dbPath = DEFAULT_PATH) {
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  // Without a busy_timeout a write that collides with the backup script's
+  // second connection throws SQLITE_BUSY immediately instead of retrying.
+  db.pragma('busy_timeout = 5000');
+  // NORMAL is the documented-safe pairing with WAL: durable across process
+  // crashes, and only at risk from an OS-level crash. Far fewer fsyncs.
+  db.pragma('synchronous = NORMAL');
   for (const stmt of SCHEMA) db.prepare(stmt).run();
   for (const [table, column, def] of MIGRATIONS) ensureColumn(db, table, column, def);
   return db;

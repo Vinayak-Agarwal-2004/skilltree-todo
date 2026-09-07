@@ -15,6 +15,9 @@ const state = {
   tasks: [],
   edges: [],
   tasksById: new Map(),
+  // Prereq ids keyed by task id, rebuilt with tasksById. stateOf() used to
+  // filter every edge in every tree once per node.
+  prereqsOf: new Map(),
   selectedId: null,
   pickMode: false,
 };
@@ -25,6 +28,17 @@ function toast(msg) {
   el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 4000);
+}
+
+function reindex() {
+  state.tasks = state.trees.flatMap(t => t.tasks);
+  state.edges = state.trees.flatMap(t => t.edges);
+  state.tasksById = new Map(state.tasks.map(t => [t.id, t]));
+  state.prereqsOf = new Map();
+  for (const e of state.edges) {
+    if (!state.prereqsOf.has(e.to)) state.prereqsOf.set(e.to, []);
+    state.prereqsOf.get(e.to).push(e.from);
+  }
 }
 
 async function load() {
@@ -38,9 +52,20 @@ async function load() {
     tasks: data[i].tasks,
     edges: data[i].edges,
   }));
-  state.tasks = state.trees.flatMap(t => t.tasks);
-  state.edges = state.trees.flatMap(t => t.edges);
-  state.tasksById = new Map(state.tasks.map(t => [t.id, t]));
+  reindex();
+  render();
+}
+
+// Every mutation here is scoped to a single tree, so refetching all of them
+// (one request each) just to redraw one edit is wasted work. Falls back to a
+// full load() if the tree somehow isn't on the page yet.
+async function reloadTree(treeId) {
+  const tree = state.trees.find(t => t.id === treeId);
+  if (!tree) return load();
+  const data = await fetch(`/api/trees/${treeId}/tasks`).then(r => r.json());
+  tree.tasks = data.tasks;
+  tree.edges = data.edges;
+  reindex();
   render();
 }
 
@@ -73,10 +98,24 @@ function layoutOneTree(tree, totalH) {
   return { prereqsOf, rows, maxDepth, w, h };
 }
 
+// Layout depends only on structure and viewport size, never on completion.
+// Without this, ticking one checkbox re-laid-out every tree on the page.
+let layoutCache = { key: null, value: null };
+
+function layoutKey(viewW, viewH) {
+  return state.trees
+    .map(t => t.id + ':' + t.tasks.map(x => x.id).join(',') +
+      ':' + t.edges.map(e => e.from + '>' + e.to).join(','))
+    .join('|') + '#' + viewW + 'x' + viewH;
+}
+
 function computeMegaLayout() {
-  const perTree = state.trees.map(t => ({ tree: t, ...layoutOneTree(t) }));
   const viewW = scrollEl.clientWidth;
   const viewH = scrollEl.clientHeight;
+  const key = layoutKey(viewW, viewH);
+  if (layoutCache.key === key) return layoutCache.value;
+
+  const perTree = state.trees.map(t => ({ tree: t, ...layoutOneTree(t) }));
   const tallest = perTree.reduce((m, p) => Math.max(m, p.h), 0);
   const H = Math.max(viewH, HEADER_H + tallest);
   const naturalW = perTree.reduce((s, p) => s + p.w, 0) + TREE_GAP * Math.max(0, perTree.length - 1) + 2 * PAD;
@@ -114,12 +153,13 @@ function computeMegaLayout() {
     boxes.push({ tree: p.tree, x: xOffset, w: p.w, h: p.h });
     xOffset += p.w + TREE_GAP;
   }
-  return { positions, boxes, W, H };
+  layoutCache = { key, value: { positions, boxes, W, H } };
+  return layoutCache.value;
 }
 
 function stateOf(task) {
   if (task.completed) return 'completed';
-  const prereqs = state.edges.filter(e => e.to === task.id).map(e => e.from);
+  const prereqs = state.prereqsOf.get(task.id) || [];
   const allDone = prereqs.every(pid => state.tasksById.get(pid)?.completed);
   return allDone ? 'available' : 'locked';
 }
@@ -270,10 +310,29 @@ async function patchTask(id, body) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  const task = state.tasksById.get(id);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    toast(err.error === 'prereq_incomplete' ? 'Finish prerequisites first.' : 'Update failed.');
+    toast(
+      err.error === 'prereq_incomplete' ? 'Finish prerequisites first.'
+        : err.error === 'subtask_incomplete' ? 'Finish subtasks first.'
+        : 'Update failed.'
+    );
+    return task ? reloadTree(task.tree_id) : load();
   }
+  // The server returns every id its uncomplete cascade reset, and a completion
+  // toggle changes no structure -- so no refetch is needed at all.
+  if (typeof body.completed === 'boolean') {
+    const { changed } = await res.json().catch(() => ({}));
+    if (Array.isArray(changed)) {
+      for (const cid of changed) {
+        const t = state.tasksById.get(cid);
+        if (t) t.completed = body.completed ? 1 : 0;
+      }
+      return render();
+    }
+  }
+  if (task) return reloadTree(task.tree_id);
   await load();
 }
 
@@ -288,7 +347,7 @@ async function addChild(parent) {
   if (!res.ok) return toast('Failed to create');
   const created = await res.json();
   state.selectedId = created.id;
-  await load();
+  await reloadTree(parent.tree_id);
 }
 
 async function addRoot(treeId) {
@@ -300,15 +359,16 @@ async function addRoot(treeId) {
     body: JSON.stringify({ title: r.title, description: r.description }),
   });
   if (!res.ok) return toast('Failed to create');
-  await load();
+  await reloadTree(treeId);
 }
 
 async function deleteTask(id) {
   if (!(await UI.confirm('Delete this task?'))) return;
+  const treeId = state.tasksById.get(id)?.tree_id;
   const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
   if (!res.ok) return toast('Delete failed');
   state.selectedId = null;
-  await load();
+  await (treeId ? reloadTree(treeId) : load());
 }
 
 async function linkPrereq(taskId, prereqId) {
@@ -325,7 +385,8 @@ async function linkPrereq(taskId, prereqId) {
       : 'Link failed.';
     toast(msg);
   }
-  await load();
+  const treeId = state.tasksById.get(taskId)?.tree_id;
+  await (treeId ? reloadTree(treeId) : load());
 }
 
 svg.addEventListener('click', e => {
@@ -370,6 +431,11 @@ window.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('resize', render);
+// Same reason as tree.js: render() rebuilds every node of every tree.
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(render, 150);
+});
 
 load();

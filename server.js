@@ -5,7 +5,10 @@ const { open } = require('./db');
 function createApp(db) {
   const app = express();
   app.use(express.json());
-  app.use(express.static(path.join(__dirname, 'public')));
+  // Only cache in production. The frontend has no build step or content
+  // hashing, so caching during local editing would serve stale JS/CSS.
+  const staticOpts = process.env.NODE_ENV === 'production' ? { maxAge: '1h' } : {};
+  app.use(express.static(path.join(__dirname, 'public'), staticOpts));
   app.locals.db = db;
 
   app.get('/tree/:id', (req, res) => {
@@ -48,7 +51,43 @@ if (require.main === module) {
   const db = open();
   const app = createApp(db);
   const port = process.env.PORT || 3000;
-  app.listen(port, () => console.log(`skilltree-todo listening on :${port}`));
+  const server = app.listen(port, () =>
+    console.log(`skilltree-todo listening on :${port}`)
+  );
+
+  // Without this, systemd's SIGTERM kills the process mid-flight and the WAL is
+  // never checkpointed -- it grew to 4MB against a 114KB database that way.
+  // close() implies a checkpoint, but TRUNCATE also resets the file to zero.
+  let closing = false;
+  function shutdown(signal) {
+    if (closing) return;
+    closing = true;
+    console.log(`${signal} received, shutting down`);
+    server.close(() => {
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)');
+        db.close();
+      } catch (err) {
+        console.error('error closing database:', err);
+      }
+      process.exit(0);
+    });
+    // Don't let a hung connection block the restart forever.
+    setTimeout(() => process.exit(0), 5000).unref();
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  // Exit non-zero on an unexpected fault so systemd's Restart= actually fires
+  // rather than leaving a half-dead process listening.
+  process.on('unhandledRejection', err => {
+    console.error('unhandled rejection:', err);
+    process.exit(1);
+  });
+  process.on('uncaughtException', err => {
+    console.error('uncaught exception:', err);
+    process.exit(1);
+  });
 }
 
 module.exports = { createApp };

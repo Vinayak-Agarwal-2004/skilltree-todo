@@ -1,0 +1,39 @@
+[Unit]
+Description=Skilltree Todo (Express + SQLite)
+Documentation=https://github.com/Vinayak-Agarwal-2004/skilltree-todo
+After=network-online.target
+Wants=network-online.target
+# The app, its node_modules and its database all live on the media HDD, which
+# is mounted nofail with a 10s device timeout. Without this the service could
+# start before (or entirely without) the disk and quietly create a stray data/
+# directory on the root filesystem.
+RequiresMountsFor=/srv/media
+
+[Service]
+Type=simple
+User=devi
+Group=media
+WorkingDirectory=/srv/media/apps/skilltree-todo
+ExecStart=/usr/bin/node server.js
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# yt-dlp lives in the project venv; a venv binary is not on PATH unless the
+# venv is activated, so point the server straight at it.
+Environment=YTDLP_BIN=/srv/media/apps/skilltree-todo/.venv/bin/yt-dlp
+Restart=always
+RestartSec=3
+# server.js traps SIGTERM to checkpoint the WAL and close the DB cleanly.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/media/apps/skilltree-todo
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

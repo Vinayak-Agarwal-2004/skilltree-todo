@@ -81,15 +81,20 @@ function makeRouter(db) {
       if (typeof completed === 'boolean') {
         const r = setCompleted(db, id, completed);
         if (!r.ok) throw Object.assign(new Error(r.reason), { status: 409 });
+        return r.changed;
       }
+      return [];
     });
+    let changed;
     try {
-      tx();
+      changed = tx();
     } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
       throw err;
     }
-    res.json(getTask.get(id));
+    // `changed` carries every id the uncomplete cascade reset, so the client can
+    // patch those nodes locally instead of refetching the whole tree.
+    res.json({ ...getTask.get(id), changed });
   });
 
   router.delete('/tasks/:id', (req, res) => {

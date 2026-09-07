@@ -16,6 +16,11 @@ const state = {
   tasks: [],
   edges: [],
   subtasks: [],
+  // Rebuilt by reindex() whenever the three arrays above change. Render reads
+  // these instead of re-filtering the arrays once per task/edge.
+  taskById: new Map(),
+  prereqsOf: new Map(),
+  subsByTask: new Map(),
   selectedId: null,
   completedIds: new Set(),
   burstQueue: [],
@@ -36,19 +41,27 @@ function setHeaderQuote() {
   }
 }
 
-async function load() {
-  const [treeList, data] = await Promise.all([
-    fetch('/api/trees').then(r => r.json()),
-    fetch(`/api/trees/${TREE_ID}/tasks`).then(r => r.json()),
-  ]);
-  const tree = treeList.find(t => t.id === TREE_ID);
-  treeNameEl.textContent = tree ? tree.name : '(unknown tree)';
+function reindex() {
+  state.taskById = new Map(state.tasks.map(t => [t.id, t]));
+  state.prereqsOf = new Map();
+  for (const e of state.edges) {
+    if (!state.prereqsOf.has(e.to)) state.prereqsOf.set(e.to, []);
+    state.prereqsOf.get(e.to).push(e.from);
+  }
+  state.subsByTask = new Map();
+  for (const st of state.subtasks) {
+    if (!state.subsByTask.has(st.task_id)) state.subsByTask.set(st.task_id, []);
+    state.subsByTask.get(st.task_id).push(st);
+  }
+}
+
+// Everything load() does once the data is in hand. Split out so a local
+// mutation (a completion toggle) can reuse the burst/badge/banner logic
+// without a network round trip.
+function applyData() {
+  reindex();
   const prevCompleted = state.completedIds;
   const prevFullyCleared = state.wasFullyCleared;
-
-  state.tasks = data.tasks;
-  state.edges = data.edges;
-  state.subtasks = data.subtasks || [];
 
   const nowCompleted = new Set(state.tasks.filter(t => t.completed).map(t => t.id));
   state.burstQueue = [...nowCompleted].filter(id => !prevCompleted.has(id));
@@ -65,6 +78,19 @@ async function load() {
   if (nowFullyCleared && !prevFullyCleared && total > 0) {
     showClearedBanner();
   }
+}
+
+async function load() {
+  const [treeList, data] = await Promise.all([
+    fetch('/api/trees').then(r => r.json()),
+    fetch(`/api/trees/${TREE_ID}/tasks`).then(r => r.json()),
+  ]);
+  const tree = treeList.find(t => t.id === TREE_ID);
+  treeNameEl.textContent = tree ? tree.name : '(unknown tree)';
+  state.tasks = data.tasks;
+  state.edges = data.edges;
+  state.subtasks = data.subtasks || [];
+  applyData();
 }
 
 function updateLevelBadge(done, total) {
@@ -86,12 +112,25 @@ function showClearedBanner() {
   setTimeout(() => banner.remove(), 4400);
 }
 
+// Layout only depends on which nodes and edges exist and on the viewport size
+// -- never on completion state. Memoizing on that key means toggling a checkbox
+// re-renders without recomputing depths, sorting rows, or re-measuring the
+// container (which forces a synchronous layout).
+let layoutCache = { key: null, value: null };
+
+function layoutKey(viewW, viewH) {
+  return state.tasks.map(t => t.id).join(',') + '|' +
+    state.edges.map(e => e.from + '>' + e.to).join(',') + '|' +
+    viewW + 'x' + viewH;
+}
+
 function computeLayout() {
-  const prereqsOf = new Map();
-  for (const e of state.edges) {
-    if (!prereqsOf.has(e.to)) prereqsOf.set(e.to, []);
-    prereqsOf.get(e.to).push(e.from);
-  }
+  const viewW = scrollEl.clientWidth;
+  const viewH = scrollEl.clientHeight;
+  const key = layoutKey(viewW, viewH);
+  if (layoutCache.key === key) return layoutCache.value;
+
+  const prereqsOf = state.prereqsOf;
   const depths = new Map();
   function depthOf(id) {
     if (depths.has(id)) return depths.get(id);
@@ -109,8 +148,6 @@ function computeLayout() {
   }
   const maxDepth = rows.size === 0 ? 0 : Math.max(...rows.keys());
   const widestRow = rows.size === 0 ? 0 : Math.max(...[...rows.values()].map(r => r.length));
-  const viewW = scrollEl.clientWidth;
-  const viewH = scrollEl.clientHeight;
   const W = Math.max(viewW, widestRow * COL_W + 2 * PAD);
   const H = Math.max(viewH, (maxDepth + 1) * ROW_H + 2 * PAD);
   const positions = new Map();
@@ -135,11 +172,12 @@ function computeLayout() {
     const step = W / (tasks.length + 1);
     tasks.forEach((t, i) => positions.set(t.id, { x: (i + 1) * step, y }));
   }
-  return { positions, W, H };
+  layoutCache = { key, value: { positions, W, H } };
+  return layoutCache.value;
 }
 
 function subtasksFor(taskId) {
-  return state.subtasks.filter(s => s.task_id === taskId);
+  return state.subsByTask.get(taskId) || [];
 }
 
 function autosize(el) {
@@ -149,8 +187,8 @@ function autosize(el) {
 
 function stateOf(task) {
   if (task.completed) return 'completed';
-  const prereqs = state.edges.filter(e => e.to === task.id).map(e => e.from);
-  const allDone = prereqs.every(pid => state.tasks.find(t => t.id === pid)?.completed);
+  const prereqs = state.prereqsOf.get(task.id) || [];
+  const allDone = prereqs.every(pid => state.taskById.get(pid)?.completed);
   return allDone ? 'available' : 'locked';
 }
 
@@ -195,7 +233,7 @@ function render() {
     const mx = (a.x + b.x) / 2;
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', `M ${a.x} ${a.y} Q ${mx} ${(a.y + b.y) / 2} ${b.x} ${b.y}`);
-    const sourceDone = state.tasks.find(t => t.id === e.from)?.completed;
+    const sourceDone = state.taskById.get(e.from)?.completed;
     path.setAttribute('class', 'edge' + (sourceDone ? ' active' : ''));
     svg.appendChild(path);
   }
@@ -474,7 +512,25 @@ async function patchTask(id, body) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    toast(err.error === 'prereq_incomplete' ? 'FINISH PREREQS FIRST' : 'UPDATE FAILED');
+    toast(
+      err.error === 'prereq_incomplete' ? 'FINISH PREREQS FIRST'
+        : err.error === 'subtask_incomplete' ? 'FINISH SUBTASKS FIRST'
+        : 'UPDATE FAILED'
+    );
+    return load();
+  }
+  // A completion toggle changes no structure, and the server tells us exactly
+  // which ids the uncomplete cascade reset -- so patch those locally rather
+  // than refetching and rebuilding the entire tree.
+  if (typeof body.completed === 'boolean') {
+    const { changed } = await res.json().catch(() => ({}));
+    if (Array.isArray(changed)) {
+      for (const cid of changed) {
+        const t = state.taskById.get(cid);
+        if (t) t.completed = body.completed ? 1 : 0;
+      }
+      return applyData();
+    }
   }
   await load();
 }
@@ -636,7 +692,13 @@ window.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('resize', render);
+// render() tears down and rebuilds every SVG element, so binding it straight to
+// resize meant a full rebuild dozens of times a second while dragging an edge.
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(render, 150);
+});
 
 setHeaderQuote();
 load();
