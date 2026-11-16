@@ -18,6 +18,12 @@ function makeRouter(db) {
   router.post('/:id/prereqs', (req, res) => {
     const taskId = Number(req.params.id);
     const { prereq_id } = req.body || {};
+    // Must be a real integer. SQLite coerces "5" to 5 when looking the task up
+    // and when inserting, but wouldCreateCycle compares ids with ===, so a
+    // string id used to slip past the cycle check (including a self-edge).
+    if (!Number.isInteger(prereq_id)) {
+      return res.status(400).json({ error: 'prereq_id_must_be_integer' });
+    }
     const task = getTask.get(taskId);
     const prereq = getTask.get(prereq_id);
     if (!task || !prereq) return res.status(404).json({ error: 'not_found' });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-MIN_NODE=20
+MIN_NODE=22
 
 echo "=== Skilltree Todo Setup ==="
 echo

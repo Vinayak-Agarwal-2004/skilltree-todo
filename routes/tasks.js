@@ -53,18 +53,28 @@ function makeRouter(db) {
     if (typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({ error: 'title_required' });
     }
+    if (typeof description !== 'string') {
+      return res.status(400).json({ error: 'description_must_be_string' });
+    }
     if (!Array.isArray(prereq_ids)) {
       return res.status(400).json({ error: 'prereq_ids_must_be_array' });
     }
-    for (const pid of prereq_ids) {
+    // Ids must be real integers: anything else either makes the driver throw
+    // (objects bind as named parameters) or is silently coerced by SQLite.
+    if (!prereq_ids.every(Number.isInteger)) {
+      return res.status(400).json({ error: 'prereq_ids_must_be_integers' });
+    }
+    // A repeated id would hit the edge table's primary key and 500.
+    const prereqIds = [...new Set(prereq_ids)];
+    for (const pid of prereqIds) {
       const row = taskTreeId.get(pid);
       if (!row || row.tree_id !== treeId) {
         return res.status(409).json({ error: 'prereq_wrong_tree' });
       }
     }
     const create = db.transaction(() => {
-      const info = insertTask.run(treeId, title.trim(), String(description));
-      for (const pid of prereq_ids) insertPrereq.run(info.lastInsertRowid, pid);
+      const info = insertTask.run(treeId, title.trim(), description);
+      for (const pid of prereqIds) insertPrereq.run(info.lastInsertRowid, pid);
       return getTask.get(info.lastInsertRowid);
     });
     res.status(201).json(create());

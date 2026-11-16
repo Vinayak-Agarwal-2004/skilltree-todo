@@ -47,3 +47,19 @@ test('DELETE removes a prereq edge', async () => {
   const all = await req(app, 'GET', `/api/trees/${treeId}/tasks`);
   assert.deepEqual(all.body.edges, []);
 });
+
+// SQLite coerces "1" to 1 for the lookup and the insert, but the cycle walk
+// compares ids with ===, so a string id used to sail past it.
+test('POST rejects a non-integer prereq_id instead of bypassing the cycle check', async () => {
+  const { app, treeId, a, b } = await setup();
+  await req(app, 'POST', `/api/tasks/${b}/prereqs`, { prereq_id: a });
+  for (const bad of [String(a), String(b), 1.5, null, { id: a }, [a]]) {
+    const r = await req(app, 'POST', `/api/tasks/${a}/prereqs`, { prereq_id: bad });
+    assert.equal(r.status, 400, `prereq_id ${JSON.stringify(bad)}`);
+    assert.equal(r.body.error, 'prereq_id_must_be_integer');
+  }
+  const missing = await req(app, 'POST', `/api/tasks/${a}/prereqs`, {});
+  assert.equal(missing.status, 400);
+  const all = await req(app, 'GET', `/api/trees/${treeId}/tasks`);
+  assert.deepEqual(all.body.edges, [{ from: a, to: b }]);
+});

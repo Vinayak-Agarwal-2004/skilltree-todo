@@ -79,3 +79,33 @@ test('PATCH title alone reports no completion changes', async () => {
   assert.equal(r.body.title, 'renamed');
   assert.deepEqual(r.body.changed, []);
 });
+
+test('POST task rejects non-integer prereq_ids and a non-string description', async () => {
+  const { app } = makeApp();
+  const treeId = await makeTree(app);
+  const a = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'a' })).body;
+  for (const bad of [[{ id: a.id }], [String(a.id)], [null], [1.5]]) {
+    const r = await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'b', prereq_ids: bad });
+    assert.equal(r.status, 400, `prereq_ids ${JSON.stringify(bad)}`);
+    assert.equal(r.body.error, 'prereq_ids_must_be_integers');
+  }
+  const r = await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'b', description: { x: 1 } });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error, 'description_must_be_string');
+  // Nothing above may have left a half-created task behind.
+  const all = await req(app, 'GET', `/api/trees/${treeId}/tasks`);
+  assert.equal(all.body.tasks.length, 1);
+});
+
+test('POST task tolerates a repeated prereq id', async () => {
+  const { app } = makeApp();
+  const treeId = await makeTree(app);
+  const a = (await req(app, 'POST', `/api/trees/${treeId}/tasks`, { title: 'a' })).body;
+  const r = await req(app, 'POST', `/api/trees/${treeId}/tasks`, {
+    title: 'b',
+    prereq_ids: [a.id, a.id],
+  });
+  assert.equal(r.status, 201);
+  const all = await req(app, 'GET', `/api/trees/${treeId}/tasks`);
+  assert.deepEqual(all.body.edges, [{ from: a.id, to: r.body.id }]);
+});

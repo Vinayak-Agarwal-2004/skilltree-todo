@@ -4,7 +4,12 @@ const { open } = require('./db');
 
 function createApp(db) {
   const app = express();
-  app.use(express.json());
+  app.disable('x-powered-by');
+  // inflate: false refuses compressed request bodies (415) instead of running
+  // them through Node's zlib/Brotli decoders. The browser UI never compresses
+  // its requests, and this service has no auth, so there is no reason to hand
+  // attacker-supplied bytes to a decompressor (see CVE-2026-111497).
+  app.use(express.json({ inflate: false }));
   // Only cache in production. The frontend has no build step or content
   // hashing, so caching during local editing would serve stale JS/CSS.
   const staticOpts = process.env.NODE_ENV === 'production' ? { maxAge: '1h' } : {};
@@ -38,6 +43,10 @@ function createApp(db) {
   const videosRouter = require('./routes/videos').makeRouter(db);
   app.use('/api', videosRouter);
 
+  // Anything under /api that no router claimed. Without this Express answers
+  // with its HTML 404 page, which the frontend's res.json() cannot parse.
+  app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+
   app.use((err, req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error(err);
@@ -51,9 +60,12 @@ if (require.main === module) {
   const db = open();
   const app = createApp(db);
   const port = process.env.PORT || 3000;
-  const server = app.listen(port, () =>
-    console.log(`skilltree-todo listening on :${port}`)
-  );
+  // HOST narrows the listener (e.g. 127.0.0.1 behind a reverse proxy). Unset
+  // keeps Node's default of every interface, which is what LAN access needs.
+  const host = process.env.HOST;
+  const onListen = () =>
+    console.log(`skilltree-todo listening on ${host || '*'}:${port} (node ${process.version})`);
+  const server = host ? app.listen(port, host, onListen) : app.listen(port, onListen);
 
   // Without this, systemd's SIGTERM kills the process mid-flight and the WAL is
   // never checkpointed -- it grew to 4MB against a 114KB database that way.

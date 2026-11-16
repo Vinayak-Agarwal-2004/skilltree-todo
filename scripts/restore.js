@@ -60,7 +60,7 @@ async function main() {
   if (!force && (await serverUp(PORT))) {
     console.error(
       `Server appears to be running on :${PORT}. Stop it first:\n` +
-      `  sudo systemctl stop skilltree-todo\n` +
+      `  sudo systemctl stop skilltree\n` +
       `then re-run, or pass --force to override.`
     );
     process.exit(1);
@@ -73,7 +73,7 @@ async function main() {
   }
 
   console.log(`restored ${chosen} -> ${DEFAULT_PATH}`);
-  console.log('start the service again:  sudo systemctl start skilltree-todo');
+  console.log('start the service again:  sudo systemctl start skilltree');
 }
 
 main().catch(err => {

@@ -2,7 +2,7 @@
 
 A todo app where tasks form prerequisite DAGs — like a video game skill tree. Tasks stay locked until their prerequisites are completed, and uncompleting a task cascades down to all dependents.
 
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![SQLite](https://img.shields.io/badge/SQLite-via%20better--sqlite3-blue) ![No build step](https://img.shields.io/badge/frontend-vanilla%20JS-orange)
+![Node.js](https://img.shields.io/badge/Node.js-22%2B-green) ![SQLite](https://img.shields.io/badge/SQLite-via%20better--sqlite3-blue) ![No build step](https://img.shields.io/badge/frontend-vanilla%20JS-orange)
 
 ## Quick Start
 
@@ -19,13 +19,14 @@ npm install
 npm start
 ```
 
-Requires Node.js 20+. No build step — the frontend is plain HTML/CSS/JS.
+Requires Node.js 22+. No build step — the frontend is plain HTML/CSS/JS.
 
 ## Features
 
 - **Multiple trees** — organize tasks into separate skill trees
 - **Prerequisite DAG** — link tasks so they lock until dependencies are done
-- **Completion gating** — can't complete a task until all prereqs are finished
+- **Completion gating** — can't complete a task until all prereqs and all of its subtasks are finished
+- **Subtasks** — break a task into a checklist
 - **Cascade uncomplete** — unchecking a task resets all its dependents
 - **Cycle detection** — prevents circular dependencies
 - **SVG visualization** — layered graph layout with animated edges and node states
@@ -67,8 +68,16 @@ sudo systemctl restart skilltree         # after a code change
 journalctl -u skilltree -f               # live logs
 ```
 
-Reachable on the LAN at `http://192.168.29.223:3000`. Note there is **no
-authentication** and `ufw` is inactive, so the router is the only boundary.
+Reachable on the LAN at `http://192.168.29.221:3000`. Note there is **no
+authentication** and `ufw` is inactive, so the router is the only boundary —
+anything that can reach the port can read and change everything. Two things
+narrow that:
+
+- Compressed request bodies are refused with `415` (`express.json({ inflate: false })`),
+  so unauthenticated input never reaches Node's zlib/Brotli decoders. The UI never
+  compresses its requests, so nothing is lost.
+- `HOST` restricts the listener, e.g. `Environment=HOST=127.0.0.1` in the unit if
+  the app is only ever reached through a reverse proxy or tunnel on the same box.
 
 `deploy/` holds the canonical copies of the three unit files; edit them there and copy
 into `/etc/systemd/system/` followed by `systemctl daemon-reload`.
@@ -87,6 +96,20 @@ first.
 
 The server traps `SIGTERM` to checkpoint the WAL and close SQLite cleanly, so
 `systemctl restart` is safe and the `-wal` file does not grow without bound.
+
+## Configuration
+
+Everything is optional; set these in the environment (or as `Environment=` lines in
+the unit file).
+
+| Variable | Default | Used by | Meaning |
+|---|---|---|---|
+| `PORT` | `3000` | server, restore | Listen port. `restore` probes it to detect a running server. |
+| `HOST` | all interfaces | server | Address to bind, e.g. `127.0.0.1`. |
+| `NODE_ENV` | — | server | `production` turns on 1-hour caching of static files. |
+| `YTDLP_BIN` | `yt-dlp` on `PATH` | server | Path to the `yt-dlp` binary. |
+| `BACKUP_DIR` | `data/backups` | backup, restore | Where snapshots are written and read. |
+| `BACKUP_KEEP` | `14` | backup | How many snapshots to keep. |
 
 ## Node States
 
@@ -109,6 +132,9 @@ The server traps `SIGTERM` to checkpoint the WAL and close SQLite cleanly, so
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/:id/prereqs` | Add a prerequisite edge |
 | DELETE | `/api/tasks/:id/prereqs/:prereqId` | Remove a prerequisite edge |
+| POST | `/api/tasks/:id/subtasks` | Add a subtask to a task |
+| PATCH | `/api/subtasks/:id` | Update a subtask's `title` or `completed` |
+| DELETE | `/api/subtasks/:id` | Delete a subtask |
 | GET | `/api/playlists` | List playlists with derived counts and average length |
 | POST | `/api/playlists` | Add a playlist by `url` (optional `type`, `due_date`) |
 | PATCH | `/api/playlists/:id` | Edit `name` / `type` / `due_date` |
@@ -118,6 +144,10 @@ The server traps `SIGTERM` to checkpoint the WAL and close SQLite cleanly, so
 | GET | `/api/daily` | Today's locked ~2-hour set (generated on first load) |
 | POST | `/api/daily/reshuffle` | Regenerate today's set |
 | PATCH | `/api/videos/:id` | Mark a video `watched` true/false |
+
+Errors are JSON: `{ "error": "<code>" }` with a 4xx/5xx status, including for
+unknown `/api` paths. Ids in request bodies (`prereq_id`, `prereq_ids`) must be
+JSON integers.
 
 ## Tests
 
